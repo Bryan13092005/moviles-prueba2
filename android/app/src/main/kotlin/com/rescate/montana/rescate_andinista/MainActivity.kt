@@ -26,6 +26,34 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
 
+                    "startAndinistaSession" -> {
+                        val supabaseUrl =
+                            call.argument<String>("supabaseUrl")
+                                ?.trimEnd('/')
+                                .orEmpty()
+                        val supabaseAnonKey =
+                            call.argument<String>("supabaseAnonKey").orEmpty()
+                        if (supabaseUrl.isBlank() || supabaseAnonKey.isBlank()) {
+                            result.error(
+                                "missing_configuration",
+                                "Falta la configuración de Supabase para el monitoreo.",
+                                null,
+                            )
+                        } else {
+                            AndinistaMonitoringService.start(
+                                applicationContext,
+                                supabaseUrl,
+                                supabaseAnonKey,
+                            )
+                            result.success(null)
+                        }
+                    }
+
+                    "stopAndinistaSession" -> {
+                        AndinistaMonitoringService.stop(applicationContext)
+                        result.success(null)
+                    }
+
                     else -> result.notImplemented()
                 }
             } catch (error: SecurityException) {
@@ -43,6 +71,16 @@ class MainActivity : FlutterActivity() {
             alertAudioController.stopAlert()
         }
         super.onDestroy()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AndinistaMonitoringService.setAppForeground(applicationContext, true)
+    }
+
+    override fun onStop() {
+        AndinistaMonitoringService.setAppForeground(applicationContext, false)
+        super.onStop()
     }
 
     companion object {

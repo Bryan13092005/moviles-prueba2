@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/di/injection_container.dart';
 import '../../../chat/domain/entities/chat_message.dart';
+import '../../../chat/presentation/bloc/chat_bloc.dart';
 import '../../../chat/presentation/pages/chat_page.dart';
 import '../../../chat/presentation/widgets/chat_access_bar.dart';
 import '../../domain/entities/sensor_mode.dart';
@@ -29,6 +30,11 @@ class AndinistaPage extends StatelessWidget {
               getIt<AndinistaLocationBloc>()
                 ..add(const AndinistaLocationStarted()),
         ),
+        BlocProvider(
+          create: (_) =>
+              getIt<ChatBloc>(param1: ChatRole.andinista)
+                ..add(const ChatStarted()),
+        ),
       ],
       child: const _AndinistaView(),
     );
@@ -41,84 +47,117 @@ class _AndinistaView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Andinista'),
-        leading: IconButton(
-          key: const Key('exit-role'),
-          tooltip: 'Salir',
-          onPressed: () => _exitRole(context),
-          icon: const Icon(Icons.arrow_back),
-        ),
-        actions: [
-          TextButton(
+    return BlocListener<ChatBloc, ChatState>(
+      listenWhen: (previous, current) =>
+          previous.latestNotificationId != current.latestNotificationId,
+      listener: _showChatNotification,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Andinista'),
+          leading: IconButton(
+            key: const Key('exit-role'),
+            tooltip: 'Salir',
             onPressed: () => _exitRole(context),
-            child: const Text('Salir'),
+            icon: const Icon(Icons.arrow_back),
           ),
-        ],
-      ),
-      body: BlocConsumer<FallDetectionBloc, FallDetectionState>(
-        listenWhen: (previous, current) => previous.phase != current.phase,
-        listener: (context, state) {
-          if (state.phase == FallAlertPhase.countdown) {
-            unawaited(_showFallCountdownDialog(context));
-          } else if (ModalRoute.of(context)?.isCurrent == false) {
-            Navigator.of(context).pop();
-          }
-        },
-        builder: (context, state) {
-          return SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-              children: [
-                _Header(colorScheme: colorScheme),
-                const SizedBox(height: 14),
-                const _LocationTrackingCard(),
-                const SizedBox(height: 18),
-                _SensorCard(state: state, colorScheme: colorScheme),
-                const SizedBox(height: 14),
-                if (state.mode == SensorMode.simulator)
-                  _SimulatorControls(state: state),
-                if (state.phase == FallAlertPhase.confirming) ...[
-                  const SizedBox(height: 18),
-                  const _ProgressPanel(),
-                ] else if (state.phase == FallAlertPhase.alerted) ...[
-                  const SizedBox(height: 18),
-                  const _OutcomePanel(
-                    icon: Icons.emergency_share,
-                    title: 'Alerta enviada al rescatista',
-                    message: 'La emergencia y tu última posición quedaron registradas.',
-                    isDanger: true,
-                  ),
-                ] else if (state.phase == FallAlertPhase.safe) ...[
-                  const SizedBox(height: 18),
-                  const _OutcomePanel(
-                    icon: Icons.check_circle_outline,
-                    title: 'Todo está bien',
-                    message:
-                        'Se informó al equipo que no necesitas asistencia.',
-                    isDanger: false,
-                  ),
-                ],
-                if (state.errorMessage != null) ...[
-                  const SizedBox(height: 14),
-                  _ErrorPanel(message: state.errorMessage!),
-                ],
-              ],
+          actions: [
+            TextButton(
+              onPressed: () => _exitRole(context),
+              child: const Text('Salir'),
             ),
-          );
-        },
+          ],
+        ),
+        body: BlocConsumer<FallDetectionBloc, FallDetectionState>(
+          listenWhen: (previous, current) => previous.phase != current.phase,
+          listener: (context, state) {
+            if (state.phase == FallAlertPhase.countdown) {
+              unawaited(_showFallCountdownDialog(context));
+            } else if (ModalRoute.of(context)?.isCurrent == false) {
+              Navigator.of(context).pop();
+            }
+          },
+          builder: (context, state) {
+            return SafeArea(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+                children: [
+                  _Header(colorScheme: colorScheme),
+                  const SizedBox(height: 14),
+                  const _LocationTrackingCard(),
+                  const SizedBox(height: 18),
+                  _SensorCard(state: state, colorScheme: colorScheme),
+                  const SizedBox(height: 14),
+                  if (state.mode == SensorMode.simulator)
+                    _SimulatorControls(state: state),
+                  if (state.phase == FallAlertPhase.confirming) ...[
+                    const SizedBox(height: 18),
+                    const _ProgressPanel(),
+                  ] else if (state.phase == FallAlertPhase.alerted) ...[
+                    const SizedBox(height: 18),
+                    const _OutcomePanel(
+                      icon: Icons.emergency_share,
+                      title: 'Alerta enviada al rescatista',
+                      message: 'La emergencia y tu última posición quedaron registradas.',
+                      isDanger: true,
+                    ),
+                  ] else if (state.phase == FallAlertPhase.safe) ...[
+                    const SizedBox(height: 18),
+                    const _OutcomePanel(
+                      icon: Icons.check_circle_outline,
+                      title: 'Todo está bien',
+                      message:
+                          'Se informó al equipo que no necesitas asistencia.',
+                      isDanger: false,
+                    ),
+                  ],
+                  if (state.errorMessage != null) ...[
+                    const SizedBox(height: 14),
+                    _ErrorPanel(message: state.errorMessage!),
+                  ],
+                ],
+              ),
+            );
+          },
+        ),
+        bottomNavigationBar: BlocBuilder<ChatBloc, ChatState>(
+          builder: (context, state) => ChatAccessBar(
+            unreadCount: state.unreadCount,
+            onPressed: () => _openChat(context),
+          ),
+        ),
       ),
-      bottomNavigationBar: ChatAccessBar(onPressed: () => _openChat(context)),
     );
   }
 
   void _openChat(BuildContext context) {
+    context.read<ChatBloc>().add(const ChatNotificationsRead());
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => const ChatPage(role: ChatRole.andinista),
       ),
     );
+  }
+
+  void _showChatNotification(BuildContext context, ChatState state) {
+    final messageId = state.latestNotificationId;
+    if (messageId == null) {
+      return;
+    }
+    final message = state.messages.firstWhere(
+      (candidate) => candidate.id == messageId,
+    );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text('${message.senderRole.label}: ${message.content}'),
+          action: SnackBarAction(
+            label: 'Abrir',
+            onPressed: () => _openChat(context),
+          ),
+        ),
+      );
   }
 
   Future<void> _showFallCountdownDialog(BuildContext context) {
@@ -131,7 +170,13 @@ class _AndinistaView extends StatelessWidget {
     );
   }
 
-  void _exitRole(BuildContext context) {
+  Future<void> _exitRole(BuildContext context) async {
+    final stopped = Completer<void>();
+    context.read<FallDetectionBloc>().add(AndinistaSessionStopped(stopped));
+    await stopped.future;
+    if (!context.mounted) {
+      return;
+    }
     context.read<AndinistaLocationBloc>().add(const AndinistaLocationStopped());
     Navigator.of(context).pop();
   }

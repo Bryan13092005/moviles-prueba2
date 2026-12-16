@@ -17,6 +17,7 @@ class FallDetectionBloc extends Bloc<FallDetectionEvent, FallDetectionState> {
     this._audioDataSource,
   ) : super(const FallDetectionState()) {
     on<FallDetectionStarted>(_onStarted);
+    on<AndinistaSessionStopped>(_onSessionStopped);
     on<FallSensorModeChanged>(_onModeChanged);
     on<SimulatorAccelerationChanged>(_onSimulatorAccelerationChanged);
     on<FallSimulationRequested>(_onSimulationRequested);
@@ -39,6 +40,17 @@ class FallDetectionBloc extends Bloc<FallDetectionEvent, FallDetectionState> {
     FallDetectionStarted event,
     Emitter<FallDetectionState> emit,
   ) async {
+    try {
+      await _audioDataSource.startAndinistaSession();
+    } on MissingPluginException {
+      // The native foreground service is Android-only.
+    } on PlatformException catch (error) {
+      emit(
+        state.copyWith(
+          errorMessage: error.message ?? 'No se pudo activar el monitoreo.',
+        ),
+      );
+    }
     _sensorSubscription ??= _accelerometerRepository.readings.listen(
       (reading) => add(FallDetectionReadingUpdated(reading)),
       onError: (Object error) => add(FallSensorFailed(error.toString())),
@@ -47,6 +59,27 @@ class FallDetectionBloc extends Bloc<FallDetectionEvent, FallDetectionState> {
       await _accelerometerRepository.start(state.mode);
     } on Object catch (error) {
       emit(state.copyWith(errorMessage: _message(error)));
+    }
+
+    Future<void> _onSessionStopped(
+      AndinistaSessionStopped event,
+      Emitter<FallDetectionState> emit,
+    ) async {
+      _countdownTimer?.cancel();
+      try {
+        await _audioDataSource.stopAndinistaSession();
+      } on MissingPluginException {
+        // The native foreground service is Android-only.
+      } finally {
+        event.completion?.complete();
+      }
+      emit(
+        state.copyWith(
+          phase: FallAlertPhase.monitoring,
+          remainingSeconds: _countdownDurationSeconds,
+          clearError: true,
+        ),
+      );
     }
   }
 

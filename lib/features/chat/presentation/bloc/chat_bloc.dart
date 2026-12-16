@@ -38,6 +38,10 @@ class ChatSendRequested extends ChatEvent {
   List<Object?> get props => [content];
 }
 
+class ChatNotificationsRead extends ChatEvent {
+  const ChatNotificationsRead();
+}
+
 class ChatFailed extends ChatEvent {
   const ChatFailed(this.message);
 
@@ -54,6 +58,8 @@ class ChatState extends Equatable {
     this.isSending = false,
     this.errorMessage,
     this.latestCriticalAlertId,
+    this.latestNotificationId,
+    this.unreadCount = 0,
   });
 
   final List<ChatMessage> messages;
@@ -61,6 +67,8 @@ class ChatState extends Equatable {
   final bool isSending;
   final String? errorMessage;
   final String? latestCriticalAlertId;
+  final String? latestNotificationId;
+  final int unreadCount;
 
   ChatState copyWith({
     List<ChatMessage>? messages,
@@ -68,6 +76,8 @@ class ChatState extends Equatable {
     bool? isSending,
     String? errorMessage,
     String? latestCriticalAlertId,
+    String? latestNotificationId,
+    int? unreadCount,
     bool clearError = false,
   }) {
     return ChatState(
@@ -77,6 +87,8 @@ class ChatState extends Equatable {
       errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
       latestCriticalAlertId:
           latestCriticalAlertId ?? this.latestCriticalAlertId,
+      latestNotificationId: latestNotificationId ?? this.latestNotificationId,
+      unreadCount: unreadCount ?? this.unreadCount,
     );
   }
 
@@ -87,6 +99,8 @@ class ChatState extends Equatable {
     isSending,
     errorMessage,
     latestCriticalAlertId,
+    latestNotificationId,
+    unreadCount,
   ];
 }
 
@@ -95,6 +109,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<ChatStarted>(_onStarted);
     on<ChatMessageReceived>(_onMessageReceived);
     on<ChatSendRequested>(_onSendRequested);
+    on<ChatNotificationsRead>(_onNotificationsRead);
     on<ChatFailed>(_onFailed);
   }
 
@@ -126,11 +141,20 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   void _onMessageReceived(ChatMessageReceived event, Emitter<ChatState> emit) {
+    final isNewMessage = !state.messages.any(
+      (message) => message.id == event.message.id,
+    );
     final messages = _merge(state.messages, [event.message]);
+    final isUnread =
+        isNewMessage && event.fromRealtime && event.message.senderRole != role;
     emit(
       state.copyWith(
         messages: messages,
         status: ChatStatus.ready,
+        unreadCount: isUnread ? state.unreadCount + 1 : state.unreadCount,
+        latestNotificationId: isUnread
+            ? event.message.id
+            : state.latestNotificationId,
         latestCriticalAlertId:
             event.fromRealtime &&
                 role == ChatRole.rescatista &&
@@ -140,6 +164,13 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         clearError: true,
       ),
     );
+  }
+
+  void _onNotificationsRead(
+    ChatNotificationsRead event,
+    Emitter<ChatState> emit,
+  ) {
+    emit(state.copyWith(unreadCount: 0));
   }
 
   Future<void> _onSendRequested(

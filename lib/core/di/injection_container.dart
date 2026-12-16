@@ -65,7 +65,10 @@ void configureDependencies({required Map<String, String> environment}) {
 
   if (!getIt.isRegistered<AlertAudioDataSource>()) {
     getIt.registerLazySingleton<AlertAudioDataSource>(
-      () => const MethodChannelAlertAudioDataSource(),
+      () => MethodChannelAlertAudioDataSource(
+        supabaseUrl: supabaseUrl,
+        supabaseAnonKey: supabaseAnonKey,
+      ),
     );
   }
 

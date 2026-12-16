@@ -159,6 +159,8 @@ class FakeFallAlertRepository implements FallAlertRepository {
 class FakeAlertAudioDataSource implements AlertAudioDataSource {
   int started = 0;
   int stopped = 0;
+  int sessionsStarted = 0;
+  int sessionsStopped = 0;
 
   @override
   Future<void> startAlarm() async {
@@ -168,5 +170,15 @@ class FakeAlertAudioDataSource implements AlertAudioDataSource {
   @override
   Future<void> stopAlarm() async {
     stopped++;
+  }
+
+  @override
+  Future<void> startAndinistaSession() async {
+    sessionsStarted++;
+  }
+
+  @override
+  Future<void> stopAndinistaSession() async {
+    sessionsStopped++;
   }
 }

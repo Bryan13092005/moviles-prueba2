@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import 'dart:async';
+
 import '../../domain/entities/acceleration_reading.dart';
 import '../../domain/entities/sensor_mode.dart';
 
@@ -12,6 +14,12 @@ sealed class FallDetectionEvent extends Equatable {
 
 class FallDetectionStarted extends FallDetectionEvent {
   const FallDetectionStarted();
+}
+
+class AndinistaSessionStopped extends FallDetectionEvent {
+  const AndinistaSessionStopped([this.completion]);
+
+  final Completer<void>? completion;
 }
 
 class FallSensorModeChanged extends FallDetectionEvent {

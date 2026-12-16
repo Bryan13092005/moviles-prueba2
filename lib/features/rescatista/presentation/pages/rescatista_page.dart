@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../andinista/domain/entities/fall_event.dart';
 import '../../../chat/domain/entities/chat_message.dart';
+import '../../../chat/presentation/bloc/chat_bloc.dart';
 import '../../../chat/presentation/pages/chat_page.dart';
 import '../../../chat/presentation/widgets/chat_access_bar.dart';
 import '../../../tracking/domain/entities/tracked_position.dart';
@@ -31,6 +32,11 @@ class RescatistaPage extends StatelessWidget {
                 ..add(const RescatistaLocationStarted()),
         ),
         BlocProvider(create: (_) => getIt<WeatherBloc>()),
+        BlocProvider(
+          create: (_) =>
+              getIt<ChatBloc>(param1: ChatRole.rescatista)
+                ..add(const ChatStarted()),
+        ),
       ],
       child: const _RescatistaView(),
     );
@@ -42,86 +48,141 @@ class _RescatistaView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Rescatista'),
-        leading: IconButton(
-          key: const Key('exit-role'),
-          tooltip: 'Salir',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.arrow_back),
+    return MultiBlocListener(
+      listeners: [
+        BlocListener<ChatBloc, ChatState>(
+          listenWhen: (previous, current) =>
+              previous.latestNotificationId != current.latestNotificationId,
+          listener: _showChatNotification,
         ),
-        actions: [
-          TextButton(
+        BlocListener<ChatBloc, ChatState>(
+          listenWhen: (previous, current) =>
+              previous.latestCriticalAlertId != current.latestCriticalAlertId,
+          listener: (context, state) {
+            final alertId = state.latestCriticalAlertId;
+            if (alertId == null) {
+              return;
+            }
+            final alert = state.messages.firstWhere(
+              (message) => message.id == alertId,
+            );
+            context.read<RescatistaAlertBloc>().add(
+              RescatistaSystemAlertReceived(alert.content),
+            );
+          },
+        ),
+      ],
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Rescatista'),
+          leading: IconButton(
+            key: const Key('exit-role'),
+            tooltip: 'Salir',
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Salir'),
+            icon: const Icon(Icons.arrow_back),
           ),
-        ],
-      ),
-      body: BlocBuilder<RescatistaLocationBloc, RescatistaLocationState>(
-        builder: (context, locationState) {
-          return BlocBuilder<RescatistaAlertBloc, RescatistaAlertState>(
-            builder: (context, state) {
-              final event = state.latestEvent;
-              return SafeArea(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.health_and_safety_outlined,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Panel del Rescatista',
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      'Expedición EXP-COTOPAXI-01',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Salir'),
+            ),
+          ],
+        ),
+        body: BlocBuilder<RescatistaLocationBloc, RescatistaLocationState>(
+          builder: (context, locationState) {
+            return BlocBuilder<RescatistaAlertBloc, RescatistaAlertState>(
+              builder: (context, state) {
+                final event = state.latestEvent;
+                return SafeArea(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.health_and_safety_outlined,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Panel del Rescatista',
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: 18),
-                    _LivePositionMap(
-                      position: locationState.position,
-                      isLoading: locationState.isLoading,
-                    ),
-                    if (locationState.errorMessage != null) ...[
-                      const SizedBox(height: 10),
-                      _InlineError(locationState.errorMessage!),
+                      Text(
+                        'Expedición EXP-COTOPAXI-01',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      _LivePositionMap(
+                        position: locationState.position,
+                        isLoading: locationState.isLoading,
+                      ),
+                      if (locationState.errorMessage != null) ...[
+                        const SizedBox(height: 10),
+                        _InlineError(locationState.errorMessage!),
+                      ],
+                      const SizedBox(height: 18),
+                      WeatherCard(position: locationState.position),
+                      const SizedBox(height: 18),
+                      if (event != null)
+                        _CriticalAlert(event)
+                      else
+                        const _MonitoringCard(),
+                      if (state.errorMessage != null) ...[
+                        const SizedBox(height: 14),
+                        _InlineError(state.errorMessage!),
+                      ],
                     ],
-                    const SizedBox(height: 18),
-                    WeatherCard(position: locationState.position),
-                    const SizedBox(height: 18),
-                    if (event != null)
-                      _CriticalAlert(event)
-                    else
-                      const _MonitoringCard(),
-                    if (state.errorMessage != null) ...[
-                      const SizedBox(height: 14),
-                      _InlineError(state.errorMessage!),
-                    ],
-                  ],
-                ),
-              );
-            },
-          );
-        },
-      ),
-      bottomNavigationBar: ChatAccessBar(
-        onPressed: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => const ChatPage(role: ChatRole.rescatista),
+                  ),
+                );
+              },
+            );
+          },
+        ),
+        bottomNavigationBar: BlocBuilder<ChatBloc, ChatState>(
+          builder: (context, state) => ChatAccessBar(
+            unreadCount: state.unreadCount,
+            onPressed: () => _openChat(context),
           ),
         ),
       ),
     );
+  }
+
+  void _openChat(BuildContext context) {
+    context.read<ChatBloc>().add(const ChatNotificationsRead());
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const ChatPage(role: ChatRole.rescatista),
+      ),
+    );
+  }
+
+  void _showChatNotification(BuildContext context, ChatState state) {
+    final messageId = state.latestNotificationId;
+    if (messageId == null) {
+      return;
+    }
+    final message = state.messages.firstWhere(
+      (candidate) => candidate.id == messageId,
+    );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text('${message.senderRole.label}: ${message.content}'),
+          action: SnackBarAction(
+            label: 'Abrir',
+            onPressed: () => _openChat(context),
+          ),
+        ),
+      );
   }
 }
 

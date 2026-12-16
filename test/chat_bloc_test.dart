@@ -53,8 +53,35 @@ void main() {
         'second',
         'third',
       ]);
+      expect(bloc.state.unreadCount, 1);
+      expect(bloc.state.latestNotificationId, 'second');
+
+      bloc.add(const ChatNotificationsRead());
+      await _drainEvents();
+      expect(bloc.state.unreadCount, 0);
     },
   );
+
+  test('does not notify for own messages or historical messages', () async {
+    repository = FakeChatRepository(
+      history: [_message(id: 'history', content: 'Anterior', seconds: 1)],
+    );
+    bloc = ChatBloc(repository, ChatRole.andinista)..add(const ChatStarted());
+    await _drainEvents();
+
+    repository.emit(
+      _message(
+        id: 'own',
+        content: 'Mi mensaje',
+        seconds: 2,
+        role: ChatRole.andinista,
+      ),
+    );
+    await _drainEvents();
+
+    expect(bloc.state.unreadCount, 0);
+    expect(bloc.state.latestNotificationId, isNull);
+  });
 
   test(
     'rescatista marks a new system fall alert for the visual alarm',
@@ -224,4 +251,10 @@ class FakeAlertAudioDataSource implements AlertAudioDataSource {
   Future<void> stopAlarm() async {
     stopped++;
   }
+
+  @override
+  Future<void> startAndinistaSession() async {}
+
+  @override
+  Future<void> stopAndinistaSession() async {}
 }
