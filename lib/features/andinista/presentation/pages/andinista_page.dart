@@ -1,61 +1,581 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../../../core/di/injection_container.dart';
+import '../../domain/entities/sensor_mode.dart';
+import '../../../tracking/presentation/bloc/andinista_location_bloc.dart';
+import '../bloc/fall_detection_bloc.dart';
+import '../bloc/fall_detection_event.dart';
+import '../bloc/fall_detection_state.dart';
 
 class AndinistaPage extends StatelessWidget {
   const AndinistaPage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return _RolePage(
-      title: 'Andinista',
-      description: 'Panel del Andinista',
-      icon: Icons.hiking,
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(
+          create: (_) =>
+              getIt<FallDetectionBloc>()..add(const FallDetectionStarted()),
+        ),
+        BlocProvider(
+          create: (_) =>
+              getIt<AndinistaLocationBloc>()
+                ..add(const AndinistaLocationStarted()),
+        ),
+      ],
+      child: const _AndinistaView(),
     );
   }
 }
 
-class _RolePage extends StatelessWidget {
-  const _RolePage({
-    required this.title,
-    required this.description,
-    required this.icon,
-  });
-
-  final String title;
-  final String description;
-  final IconData icon;
+class _AndinistaView extends StatelessWidget {
+  const _AndinistaView();
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: Text(title),
+        title: const Text('Andinista'),
         leading: IconButton(
           key: const Key('exit-role'),
           tooltip: 'Salir',
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => _exitRole(context),
           icon: const Icon(Icons.arrow_back),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () => _exitRole(context),
             child: const Text('Salir'),
           ),
         ],
       ),
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+      body: BlocBuilder<FallDetectionBloc, FallDetectionState>(
+        builder: (context, state) {
+          return SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+              children: [
+                _Header(colorScheme: colorScheme),
+                const SizedBox(height: 14),
+                const _LocationTrackingCard(),
+                const SizedBox(height: 18),
+                _SensorCard(state: state, colorScheme: colorScheme),
+                const SizedBox(height: 14),
+                if (state.mode == SensorMode.simulator)
+                  _SimulatorControls(state: state),
+                if (state.phase == FallAlertPhase.countdown) ...[
+                  const SizedBox(height: 18),
+                  _CountdownPanel(state: state),
+                ] else if (state.phase == FallAlertPhase.confirming) ...[
+                  const SizedBox(height: 18),
+                  const _ProgressPanel(),
+                ] else if (state.phase == FallAlertPhase.alerted) ...[
+                  const SizedBox(height: 18),
+                  const _OutcomePanel(
+                    icon: Icons.emergency_share,
+                    title: 'Alerta enviada al rescatista',
+                    message: 'La emergencia y tu última posición quedaron registradas.',
+                    isDanger: true,
+                  ),
+                ] else if (state.phase == FallAlertPhase.safe) ...[
+                  const SizedBox(height: 18),
+                  const _OutcomePanel(
+                    icon: Icons.check_circle_outline,
+                    title: 'Todo está bien',
+                    message:
+                        'Se informó al equipo que no necesitas asistencia.',
+                    isDanger: false,
+                  ),
+                ],
+                if (state.errorMessage != null) ...[
+                  const SizedBox(height: 14),
+                  _ErrorPanel(message: state.errorMessage!),
+                ],
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _exitRole(BuildContext context) {
+    context.read<AndinistaLocationBloc>().add(const AndinistaLocationStopped());
+    Navigator.of(context).pop();
+  }
+}
+
+class _LocationTrackingCard extends StatelessWidget {
+  const _LocationTrackingCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return BlocBuilder<AndinistaLocationBloc, AndinistaLocationState>(
+      builder: (context, state) {
+        final denied = state.status == AndinistaLocationStatus.denied;
+        final unavailable = state.status == AndinistaLocationStatus.unavailable;
+        final active = state.status == AndinistaLocationStatus.tracking;
+        final accent = denied || unavailable ? colors.error : colors.primary;
+        final icon = denied || unavailable
+            ? Icons.location_off_outlined
+            : active
+            ? Icons.my_location
+            : Icons.location_searching;
+        final title = denied
+            ? 'Se requiere permiso de ubicación'
+            : unavailable
+            ? 'Seguimiento temporalmente no disponible'
+            : active
+            ? 'Ubicación compartida'
+            : 'Solicitando ubicación';
+        final message =
+            state.errorMessage ??
+            (active
+                ? 'El rescatista recibe tu posición automáticamente cada 15 segundos.'
+                : 'Necesitamos el GPS para compartir tu posición con el equipo.');
+
+        return Semantics(
+          liveRegion: true,
+          child: Container(
+            key: const Key('location-tracking-status'),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: (denied || unavailable)
+                  ? colors.errorContainer
+                  : colors.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: accent),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(icon, color: accent),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          color: denied || unavailable
+                              ? colors.onErrorContainer
+                              : colors.onSurface,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        message,
+                        style: TextStyle(
+                          color: denied || unavailable
+                              ? colors.onErrorContainer
+                              : colors.onSurfaceVariant,
+                        ),
+                      ),
+                      if (state.position != null) ...[
+                        const SizedBox(height: 5),
+                        Text(
+                          '${state.position!.latitude.toStringAsFixed(5)}, '
+                          '${state.position!.longitude.toStringAsFixed(5)}',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header({required this.colorScheme});
+
+  final ColorScheme colorScheme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            Icon(icon, size: 64, color: Theme.of(context).colorScheme.primary),
-            const SizedBox(height: 16),
-            Text(description, style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 8),
+            Icon(Icons.hiking, color: colorScheme.primary),
+            const SizedBox(width: 8),
             Text(
-              'Expedición EXP-COTOPAXI-01',
-              style: Theme.of(context).textTheme.bodyLarge,
+              'Panel del Andinista',
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
           ],
         ),
+        const SizedBox(height: 4),
+        Text(
+          'Expedición EXP-COTOPAXI-01',
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: colorScheme.onSurfaceVariant),
+        ),
+      ],
+    );
+  }
+}
+
+class _SensorCard extends StatelessWidget {
+  const _SensorCard({required this.state, required this.colorScheme});
+
+  final FallDetectionState state;
+  final ColorScheme colorScheme;
+
+  @override
+  Widget build(BuildContext context) {
+    final isSimulator = state.mode == SensorMode.simulator;
+    return Container(
+      key: const Key('accelerometer-reading-card'),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  isSimulator
+                      ? 'Simulador de movimiento'
+                      : 'Sensor del dispositivo',
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ),
+              _ModeBadge(mode: state.mode),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Text(
+            state.magnitude.toStringAsFixed(2),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.displayMedium?.copyWith(
+              color: colorScheme.onSurface,
+              fontWeight: FontWeight.w800,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          Text(
+            'm/s² · promedio móvil de 10 muestras',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: colorScheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 22),
+          Material(
+            color: colorScheme.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(color: colorScheme.outlineVariant),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              child: SwitchListTile(
+                key: const Key('sensor-mode-switch'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Modo Simulador'),
+                subtitle: Text(
+                  isSimulator ? 'Lectura controlada' : 'Acelerómetro real',
+                ),
+                value: isSimulator,
+                onChanged: (enabled) {
+                  context.read<FallDetectionBloc>().add(
+                    FallSensorModeChanged(
+                      enabled ? SensorMode.simulator : SensorMode.real,
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ModeBadge extends StatelessWidget {
+  const _ModeBadge({required this.mode});
+
+  final SensorMode mode;
+
+  @override
+  Widget build(BuildContext context) {
+    final simulator = mode == SensorMode.simulator;
+    final color = simulator
+        ? Theme.of(context).colorScheme.tertiary
+        : const Color(0xFF176B58);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color),
+      ),
+      child: Text(
+        'LECTURA ${mode.label}',
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+          color: color,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.5,
+        ),
+      ),
+    );
+  }
+}
+
+class _SimulatorControls extends StatelessWidget {
+  const _SimulatorControls({required this.state});
+
+  final FallDetectionState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Aceleración manual',
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              Text(
+                '${state.simulatorMagnitude.toStringAsFixed(1)} m/s²',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+          Slider(
+            key: const Key('simulator-acceleration-slider'),
+            value: state.simulatorMagnitude.clamp(0, 40).toDouble(),
+            min: 0,
+            max: 40,
+            divisions: 80,
+            label: state.simulatorMagnitude.toStringAsFixed(1),
+            onChanged: (value) => context.read<FallDetectionBloc>().add(
+              SimulatorAccelerationChanged(value),
+            ),
+          ),
+          FilledButton.icon(
+            key: const Key('simulate-fall-button'),
+            onPressed: () => context.read<FallDetectionBloc>().add(
+              const FallSimulationRequested(),
+            ),
+            icon: const Icon(Icons.report_problem_outlined),
+            label: const Text('SIMULAR CAÍDA'),
+            style: FilledButton.styleFrom(
+              backgroundColor: colorScheme.error,
+              foregroundColor: colorScheme.onError,
+              minimumSize: const Size.fromHeight(52),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CountdownPanel extends StatelessWidget {
+  const _CountdownPanel({required this.state});
+
+  final FallDetectionState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        key: const Key('fall-countdown'),
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: colorScheme.errorContainer,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: colorScheme.error, width: 2),
+        ),
+        child: Column(
+          children: [
+            Icon(
+              Icons.warning_amber_rounded,
+              size: 38,
+              color: colorScheme.error,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'POSIBLE CAÍDA',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                color: colorScheme.onErrorContainer,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'La alerta se enviará automáticamente en',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: colorScheme.onErrorContainer),
+            ),
+            Text(
+              '${state.remainingSeconds}s',
+              key: const Key('countdown-seconds'),
+              style: Theme.of(context).textTheme.displayLarge?.copyWith(
+                color: colorScheme.onErrorContainer,
+                fontWeight: FontWeight.w900,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(height: 12),
+            FilledButton(
+              key: const Key('confirm-safe-button'),
+              onPressed: () => context.read<FallDetectionBloc>().add(
+                const AndinistaConfirmedSafe(),
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: colorScheme.error,
+                foregroundColor: colorScheme.onError,
+                minimumSize: const Size.fromHeight(56),
+              ),
+              child: const Text(
+                'ESTOY BIEN',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ProgressPanel extends StatelessWidget {
+  const _ProgressPanel();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Card(
+      child: Padding(
+        padding: EdgeInsets.all(20),
+        child: Row(
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(width: 16),
+            Expanded(child: Text('Registrando el estado de la emergencia…')),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _OutcomePanel extends StatelessWidget {
+  const _OutcomePanel({
+    required this.icon,
+    required this.title,
+    required this.message,
+    required this.isDanger,
+  });
+
+  final IconData icon;
+  final String title;
+  final String message;
+  final bool isDanger;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isDanger
+        ? Theme.of(context).colorScheme.error
+        : const Color(0xFF176B58);
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: color, size: 32),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(color: color, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 3),
+                Text(message),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ErrorPanel extends StatelessWidget {
+  const _ErrorPanel({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colorScheme.errorContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.error_outline, color: colorScheme.onErrorContainer),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(color: colorScheme.onErrorContainer),
+            ),
+          ),
+        ],
       ),
     );
   }
