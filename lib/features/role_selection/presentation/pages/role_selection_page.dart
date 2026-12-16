@@ -98,6 +98,10 @@ class RoleSelectionPage extends StatelessWidget {
                           backgroundColor: AppColors.flare,
                           foregroundColor: AppColors.ivory,
                           minimumSize: const Size.fromHeight(64),
+                          textStyle: const TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                     ],

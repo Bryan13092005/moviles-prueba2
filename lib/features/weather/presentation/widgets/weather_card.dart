@@ -235,7 +235,7 @@ class _WeatherFailure extends StatelessWidget {
             child: Text(
               'No se pudo obtener el clima',
               style: TextStyle(
-                color: colors.error,
+                color: AppColors.flareOutline,
                 fontWeight: FontWeight.w700,
               ),
             ),

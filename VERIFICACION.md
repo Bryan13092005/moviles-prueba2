@@ -18,3 +18,18 @@
 Configuración de Supabase: `flutter test test/supabase_configuration_test.dart`
 verifica la carga del recurso `.env` al iniciar y el rechazo de valores ausentes
 o vacíos, usando datos de prueba sin conexión al servidor.
+
+## Verificación integral del rediseño
+
+- `flutter test`: 28 pruebas aprobadas, incluida la resistencia del chat con
+  mensaje largo en una superficie de 320×568 px.
+- `flutter analyze`: sin incidencias.
+- Android API 35: revisión visual de selección de rol, panel Andinista, modo
+  simulador, modal de caída, panel Rescatista, mapa, clima y chat. Capturas en
+  `.impeccable/review/phone-role.png`,
+  `.impeccable/review/phone-andinista.png`,
+  `.impeccable/review/phone-simulator.png`,
+  `.impeccable/review/phone-fall-alert.png`,
+  `.impeccable/review/phone-rescatista.png`,
+  `.impeccable/review/phone-weather.png` y
+  `.impeccable/review/phone-chat.png`.

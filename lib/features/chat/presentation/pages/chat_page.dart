@@ -339,7 +339,7 @@ class _MessageBubble extends StatelessWidget {
     final andinista = message.senderRole == ChatRole.andinista;
     final bubbleColor = andinista ? AppColors.evergreen : AppColors.flareTint;
     final foreground = andinista ? AppColors.ivory : AppColors.evergreen;
-    final roleColor = andinista ? AppColors.evergreen : AppColors.flare;
+    final roleColor = andinista ? AppColors.evergreen : AppColors.flareOutline;
     return Align(
       alignment: alignment,
       child: ConstrainedBox(
@@ -535,7 +535,8 @@ class _RescuerChatAlert extends StatelessWidget {
                       'ALERTA DE CAÍDA: revisa la ubicación de AND-01.',
                   style: TextStyle(
                     color: colors.onError,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w900,
                   ),
                 ),
               ),

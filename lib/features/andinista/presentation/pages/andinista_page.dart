@@ -445,13 +445,14 @@ class _ModeBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
       decoration: BoxDecoration(
-        color: color,
+        color: simulator ? AppColors.flareTint : color,
         borderRadius: BorderRadius.circular(999),
+        border: simulator ? Border.all(color: color, width: 1.5) : null,
       ),
       child: Text(
         'LECTURA ${mode.label}',
         style: Theme.of(context).textTheme.labelMedium?.copyWith(
-          color: AppColors.ivory,
+          color: simulator ? AppColors.flareOutline : AppColors.ivory,
           fontWeight: FontWeight.w900,
           letterSpacing: 0.5,
         ),
@@ -516,6 +517,10 @@ class _SimulatorControls extends StatelessWidget {
               backgroundColor: colorScheme.error,
               foregroundColor: colorScheme.onError,
               minimumSize: const Size.fromHeight(52),
+              textStyle: const TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.w900,
+              ),
             ),
           ),
         ],
@@ -566,7 +571,8 @@ class _FallCountdownDialog extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: AppColors.ivory,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 8),

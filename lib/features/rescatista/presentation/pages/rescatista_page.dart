@@ -463,7 +463,8 @@ class _CriticalAlert extends StatelessWidget {
             systemMessage ?? 'Andinista AND-01 no respondió en 20 segundos.',
             style: const TextStyle(
               color: AppColors.ivory,
-              fontWeight: FontWeight.w700,
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
             ),
           ),
           if (event != null) ...[
@@ -473,6 +474,8 @@ class _CriticalAlert extends StatelessWidget {
               '${event!.longitude.toStringAsFixed(5)}',
               style: const TextStyle(
                 color: AppColors.ivory,
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
                 fontFeatures: [FontFeature.tabularFigures()],
               ),
             ),
