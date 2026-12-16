@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../domain/entities/chat_message.dart';
+import '../../domain/entities/typing_status.dart';
 import '../models/chat_message_model.dart';
 
 class ChatRemoteDataSource {
@@ -73,5 +75,69 @@ class ChatRemoteDataSource {
       },
     );
     return controller.stream;
+  }
+
+  Stream<TypingStatus> watchTyping() {
+    late final StreamController<TypingStatus> controller;
+    late final RealtimeChannel channel;
+
+    controller = StreamController<TypingStatus>(
+      onListen: () {
+        channel = _client.channel('expedition-typing-$expeditionId')
+          ..onBroadcast(
+            event: 'typing',
+            callback: (payload) {
+              try {
+                final roleValue = payload['sender_role'] as String;
+                controller.add(
+                  TypingStatus(
+                    role: ChatRole.values.firstWhere(
+                      (role) => role.value == roleValue,
+                    ),
+                    isTyping: payload['is_typing'] == true,
+                  ),
+                );
+              } on Object catch (error, stackTrace) {
+                controller.addError(error, stackTrace);
+              }
+            },
+          );
+        channel.subscribe((status, error) {
+          if (error != null) {
+            controller.addError(error);
+          }
+        });
+      },
+      onCancel: () async {
+        await _client.removeChannel(channel);
+        await controller.close();
+      },
+    );
+    return controller.stream;
+  }
+
+  Future<void> setTyping({
+    required String senderRole,
+    required bool isTyping,
+  }) async {
+    final channel = _client.channel('expedition-typing-$expeditionId');
+    final subscribed = Completer<void>();
+    try {
+      channel.subscribe((status, error) {
+        if (!subscribed.isCompleted &&
+            status == RealtimeSubscribeStatus.subscribed) {
+          subscribed.complete();
+        } else if (!subscribed.isCompleted && error != null) {
+          subscribed.completeError(error);
+        }
+      });
+      await subscribed.future.timeout(const Duration(seconds: 10));
+      await channel.sendBroadcastMessage(
+        event: 'typing',
+        payload: {'sender_role': senderRole, 'is_typing': isTyping},
+      );
+    } finally {
+      await _client.removeChannel(channel);
+    }
   }
 }

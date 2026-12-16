@@ -1,9 +1,12 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/di/injection_container.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/alpine_pulse.dart';
 import '../../../andinista/domain/entities/fall_event.dart';
 import '../../../chat/domain/entities/chat_message.dart';
 import '../../../chat/presentation/bloc/chat_bloc.dart';
@@ -84,6 +87,7 @@ class _RescatistaView extends StatelessWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
+              style: TextButton.styleFrom(foregroundColor: AppColors.ivory),
               child: const Text('Salir'),
             ),
           ],
@@ -121,6 +125,7 @@ class _RescatistaView extends StatelessWidget {
                       _LivePositionMap(
                         position: locationState.position,
                         isLoading: locationState.isLoading,
+                        hasEmergency: state.hasCriticalAlert,
                       ),
                       if (locationState.errorMessage != null) ...[
                         const SizedBox(height: 10),
@@ -129,8 +134,11 @@ class _RescatistaView extends StatelessWidget {
                       const SizedBox(height: 18),
                       WeatherCard(position: locationState.position),
                       const SizedBox(height: 18),
-                      if (event != null)
-                        _CriticalAlert(event)
+                      if (state.hasCriticalAlert)
+                        _CriticalAlert(
+                          event: event,
+                          systemMessage: state.systemAlertMessage,
+                        )
                       else
                         const _MonitoringCard(),
                       if (state.errorMessage != null) ...[
@@ -187,10 +195,15 @@ class _RescatistaView extends StatelessWidget {
 }
 
 class _LivePositionMap extends StatefulWidget {
-  const _LivePositionMap({required this.position, required this.isLoading});
+  const _LivePositionMap({
+    required this.position,
+    required this.isLoading,
+    required this.hasEmergency,
+  });
 
   final TrackedPosition? position;
   final bool isLoading;
+  final bool hasEmergency;
 
   @override
   State<_LivePositionMap> createState() => _LivePositionMapState();
@@ -272,27 +285,40 @@ class _LivePositionMapState extends State<_LivePositionMap> {
                           point: LatLng(position.latitude, position.longitude),
                           width: 58,
                           height: 58,
-                          child: DecoratedBox(
+                          child: AlpinePulse(
                             key: const Key('andinista-map-marker'),
-                            decoration: BoxDecoration(
-                              color: colors.error,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: colors.onError,
-                                width: 4,
-                              ),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Color(0x59000000),
-                                  blurRadius: 10,
-                                  offset: Offset(0, 4),
+                            active: true,
+                            color: widget.hasEmergency
+                                ? AppColors.flare
+                                : AppColors.evergreen,
+                            maxScale: 1.7,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: widget.hasEmergency
+                                    ? AppColors.flare
+                                    : AppColors.evergreen,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: AppColors.ivory,
+                                  width: 4,
                                 ),
-                              ],
-                            ),
-                            child: Icon(
-                              Icons.hiking,
-                              color: colors.onError,
-                              size: 30,
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color(0x59003D05),
+                                    blurRadius: 10,
+                                    offset: Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: const SizedBox(
+                                width: 58,
+                                height: 58,
+                                child: Icon(
+                                  Icons.hiking,
+                                  color: AppColors.ivory,
+                                  size: 28,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -300,19 +326,22 @@ class _LivePositionMapState extends State<_LivePositionMap> {
                     ),
                 ],
               ),
-              const Positioned(
+              Positioned(
                 right: 8,
                 bottom: 8,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: Color(0xD9FFFFFF),
+                    color: AppColors.ivory.withValues(alpha: 0.85),
                     borderRadius: BorderRadius.all(Radius.circular(6)),
                   ),
                   child: Padding(
                     padding: EdgeInsets.symmetric(horizontal: 7, vertical: 4),
                     child: Text(
                       '© OpenStreetMap contributors',
-                      style: TextStyle(fontSize: 10, color: Colors.black87),
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: AppColors.evergreen,
+                      ),
                     ),
                   ),
                 ),
@@ -342,8 +371,9 @@ class _LivePositionMapState extends State<_LivePositionMap> {
                     ? 'Esperando la primera ubicación del andinista…'
                     : 'AND-01 · ${position.latitude.toStringAsFixed(5)}, '
                           '${position.longitude.toStringAsFixed(5)} · '
-                          'En vivo',
+                          'actualizado ${DateFormat.Hm().format(position.recordedAt.toLocal())}',
                 style: Theme.of(context).textTheme.bodyMedium,
+                softWrap: true,
               ),
             ),
           ],
@@ -395,33 +425,33 @@ class _MonitoringCard extends StatelessWidget {
 }
 
 class _CriticalAlert extends StatelessWidget {
-  const _CriticalAlert(this.event);
+  const _CriticalAlert({required this.event, required this.systemMessage});
 
-  final FallEvent event;
+  final FallEvent? event;
+  final String? systemMessage;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     return Container(
       key: const Key('critical-fall-alert'),
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: colors.errorContainer,
+        color: AppColors.flare,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.error, width: 2),
+        border: Border.all(color: AppColors.flareOutline, width: 2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Icon(Icons.emergency, color: colors.error),
+              const Icon(Icons.emergency, color: AppColors.ivory),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   'ALERTA CRÍTICA: POSIBLE CAÍDA',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: colors.onErrorContainer,
+                    color: AppColors.ivory,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
@@ -430,22 +460,31 @@ class _CriticalAlert extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            'Andinista AND-01 no respondió en 20 segundos.',
-            style: TextStyle(color: colors.onErrorContainer),
+            systemMessage ?? 'Andinista AND-01 no respondió en 20 segundos.',
+            style: const TextStyle(
+              color: AppColors.ivory,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Coordenadas: ${event.latitude.toStringAsFixed(5)}, '
-            '${event.longitude.toStringAsFixed(5)}',
-          ),
+          if (event != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Coordenadas: ${event!.latitude.toStringAsFixed(5)}, '
+              '${event!.longitude.toStringAsFixed(5)}',
+              style: const TextStyle(
+                color: AppColors.ivory,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
           const SizedBox(height: 18),
           FilledButton(
             onPressed: () => context.read<RescatistaAlertBloc>().add(
               const RescatistaAlertAcknowledged(),
             ),
             style: FilledButton.styleFrom(
-              backgroundColor: colors.error,
-              foregroundColor: colors.onError,
+              backgroundColor: AppColors.ivory,
+              foregroundColor: AppColors.evergreen,
             ),
             child: const Text('ENTENDIDO · DETENER ALARMA'),
           ),

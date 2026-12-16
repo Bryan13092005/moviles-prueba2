@@ -1,6 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/theme/app_theme.dart';
 import '../../../tracking/domain/entities/tracked_position.dart';
 import '../../domain/entities/current_weather.dart';
 import '../bloc/weather_bloc.dart';
@@ -15,6 +17,7 @@ class WeatherCard extends StatelessWidget {
     if (coordinates == null) {
       return;
     }
+    HapticFeedback.mediumImpact();
     context.read<WeatherBloc>().add(
       WeatherRequested(
         latitude: coordinates.latitude,
@@ -30,13 +33,17 @@ class WeatherCard extends StatelessWidget {
 
     return BlocBuilder<WeatherBloc, WeatherState>(
       builder: (context, state) {
+        final failed = state.status == WeatherStatus.failure;
         return Container(
           key: const Key('weather-card'),
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: colors.surfaceContainerLow,
+            color: failed ? AppColors.flareTint : AppColors.surfaceLow,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: colors.outlineVariant),
+            border: Border.all(
+              color: failed ? AppColors.flare : colors.outlineVariant,
+              width: failed ? 1.5 : 1,
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -139,24 +146,41 @@ class _WeatherValues extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Expanded(
-          child: _WeatherValue(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stacked = constraints.maxWidth < 300;
+        final values = [
+          _WeatherValue(
             icon: Icons.thermostat,
             value: '${weather.temperatureCelsius.toStringAsFixed(1)} °C',
             label: 'Temperatura',
           ),
-        ),
-        Container(width: 1, height: 54, color: colors.outlineVariant),
-        Expanded(
-          child: _WeatherValue(
+          _WeatherValue(
             icon: Icons.air,
             value: '${weather.windSpeedKmh.toStringAsFixed(1)} km/h',
             label: 'Viento',
           ),
-        ),
-      ],
+        ];
+        if (stacked) {
+          return Column(
+            children: [
+              values[0],
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Divider(height: 1, color: colors.outlineVariant),
+              ),
+              values[1],
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: values[0]),
+            Container(width: 1, height: 58, color: colors.outlineVariant),
+            Expanded(child: values[1]),
+          ],
+        );
+      },
     );
   }
 }
@@ -182,7 +206,10 @@ class _WeatherValue extends StatelessWidget {
         Text(
           value,
           textAlign: TextAlign.center,
-          style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+          style: textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w900,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
         const SizedBox(height: 2),
         Text(label, style: textTheme.bodySmall),

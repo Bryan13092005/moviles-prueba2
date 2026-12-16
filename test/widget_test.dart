@@ -174,4 +174,37 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });
+
+  testWidgets('compact screens keep chat content readable without overflow', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const MyApp());
+    await tester.tap(find.text('Entrar como Andinista'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('open-chat-button')));
+    await tester.pumpAndSettle();
+    chat.emit(
+      ChatMessage(
+        id: 'long-field-message',
+        senderRole: ChatRole.rescatista,
+        senderId: 'RES-01',
+        content:
+            'Coordenada de referencia -1.234567890123456789, '
+            '-78.987654321098765432. '
+            'Mantener comunicación con el refugio y confirmar cada tramo '
+            'del descenso antes de avanzar hacia la siguiente zona segura.',
+        createdAt: DateTime.utc(2026, 1, 1, 12, 3),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('Coordenada de referencia'), findsWidgets);
+  });
 }

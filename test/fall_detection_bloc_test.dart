@@ -18,12 +18,13 @@ void main() {
   late FakeAlertAudioDataSource audio;
   late FallDetectionBloc bloc;
 
-  setUp(() {
+  setUp(() async {
     accelerometer = FakeAccelerometerRepository();
     alerts = FakeFallAlertRepository();
     audio = FakeAlertAudioDataSource();
     bloc = FallDetectionBloc(accelerometer, alerts, audio);
     bloc.add(const FallDetectionStarted());
+    await _drainEvents();
   });
 
   tearDown(() async {

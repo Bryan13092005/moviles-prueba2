@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/di/injection_container.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../rescatista/presentation/bloc/rescatista_alert_bloc.dart';
 import '../../domain/entities/chat_message.dart';
 import '../bloc/chat_bloc.dart';
@@ -44,9 +47,14 @@ class _ChatView extends StatefulWidget {
 class _ChatViewState extends State<_ChatView> {
   final _messageController = TextEditingController();
   final _scrollController = ScrollController();
+  Timer? _typingStopTimer;
+  Timer? _typingKeepaliveTimer;
+  bool _isReportingTyping = false;
 
   @override
   void dispose() {
+    _typingStopTimer?.cancel();
+    _typingKeepaliveTimer?.cancel();
     _messageController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -54,7 +62,6 @@ class _ChatViewState extends State<_ChatView> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Chat de la expedición'),
@@ -69,15 +76,17 @@ class _ChatViewState extends State<_ChatView> {
                   width: 8,
                   height: 8,
                   decoration: const BoxDecoration(
-                    color: Color(0xFF2A8A62),
+                    color: AppColors.ivory,
                     shape: BoxShape.circle,
                   ),
                 ),
                 const SizedBox(width: 7),
                 Text(
                   'En vivo · ${widget.role.label}',
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: colors.onSurfaceVariant),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColors.ivory,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ],
             ),
@@ -135,13 +144,35 @@ class _ChatViewState extends State<_ChatView> {
                     padding: const EdgeInsets.fromLTRB(14, 18, 14, 24),
                     itemCount: state.messages.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) => _MessageBubble(
-                      message: state.messages[index],
-                      currentRole: widget.role,
-                    ),
+                    itemBuilder: (context, index) {
+                      final message = state.messages[index];
+                      return TweenAnimationBuilder<double>(
+                        key: ValueKey('message-entry-${message.id}'),
+                        tween: Tween(begin: 0, end: 1),
+                        duration: const Duration(milliseconds: 320),
+                        curve: Curves.easeOutCubic,
+                        builder: (context, value, child) => Opacity(
+                          opacity: value,
+                          child: Transform.translate(
+                            offset: Offset(0, 14 * (1 - value)),
+                            child: child,
+                          ),
+                        ),
+                        child: _MessageBubble(
+                          message: message,
+                          currentRole: widget.role,
+                        ),
+                      );
+                    },
                   );
                 },
               ),
+            ),
+            BlocBuilder<ChatBloc, ChatState>(
+              buildWhen: (previous, current) =>
+                  previous.typingRole != current.typingRole,
+              builder: (context, state) =>
+                  _TypingIndicator(role: state.typingRole),
             ),
             BlocBuilder<ChatBloc, ChatState>(
               builder: (context, state) {
@@ -149,11 +180,13 @@ class _ChatViewState extends State<_ChatView> {
                   controller: _messageController,
                   isSending: state.isSending,
                   errorMessage: state.errorMessage,
+                  onChanged: _handleTextChanged,
                   onSend: () {
                     final text = _messageController.text;
                     context.read<ChatBloc>().add(ChatSendRequested(text));
                     if (text.trim().isNotEmpty) {
                       _messageController.clear();
+                      _stopTyping();
                     }
                   },
                 );
@@ -163,6 +196,36 @@ class _ChatViewState extends State<_ChatView> {
         ),
       ),
     );
+  }
+
+  void _handleTextChanged(String text) {
+    final bloc = context.read<ChatBloc>();
+    if (text.trim().isEmpty) {
+      _stopTyping();
+      return;
+    }
+
+    if (!_isReportingTyping) {
+      _isReportingTyping = true;
+      bloc.add(const ChatTypingRequested(true));
+      _typingKeepaliveTimer = Timer.periodic(
+        const Duration(seconds: 2),
+        (_) => bloc.add(const ChatTypingRequested(true)),
+      );
+    }
+
+    _typingStopTimer?.cancel();
+    _typingStopTimer = Timer(const Duration(milliseconds: 1400), _stopTyping);
+  }
+
+  void _stopTyping() {
+    if (!_isReportingTyping) {
+      return;
+    }
+    _isReportingTyping = false;
+    _typingStopTimer?.cancel();
+    _typingKeepaliveTimer?.cancel();
+    context.read<ChatBloc>().add(const ChatTypingRequested(false));
   }
 
   void _scrollToLatest() {
@@ -195,73 +258,77 @@ class _MessageBubble extends StatelessWidget {
       final danger = message.isCriticalAlert;
       final safe = message.isSafeConfirmation;
       final accent = danger
-          ? colors.error
+          ? AppColors.flare
           : safe
-          ? const Color(0xFF176B58)
+          ? AppColors.evergreen
           : colors.primary;
-      return Semantics(
-        label: 'Mensaje automático del sistema: ${message.content}',
-        child: Container(
-          key: Key('system-message-${message.id}'),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: danger
-                ? colors.errorContainer
-                : accent.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: accent, width: danger ? 2 : 1),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                danger
-                    ? Icons.emergency
-                    : safe
-                    ? Icons.verified_user_outlined
-                    : Icons.smart_toy_outlined,
-                color: accent,
-                size: 22,
+      return Align(
+        alignment: Alignment.center,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Semantics(
+            label: 'Mensaje automático del sistema: ${message.content}',
+            child: Container(
+              key: Key('system-message-${message.id}'),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: danger ? AppColors.flareTint : AppColors.evergreenTint,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: accent, width: danger ? 2 : 1),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    danger
+                        ? Icons.emergency
+                        : safe
+                        ? Icons.verified_user_outlined
+                        : Icons.smart_toy_outlined,
+                    color: accent,
+                    size: 22,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'SISTEMA',
-                          style: textTheme.labelSmall?.copyWith(
-                            color: accent,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.8,
-                          ),
+                        Row(
+                          children: [
+                            Text(
+                              'SISTEMA',
+                              style: textTheme.labelSmall?.copyWith(
+                                color: accent,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0.8,
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              time,
+                              style: textTheme.labelSmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                        const Spacer(),
+                        const SizedBox(height: 4),
                         Text(
-                          time,
-                          style: textTheme.labelSmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                          message.content,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: colors.onSurface,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      message.content,
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: danger
-                            ? colors.onErrorContainer
-                            : colors.onSurface,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       );
@@ -269,6 +336,10 @@ class _MessageBubble extends StatelessWidget {
 
     final mine = message.senderRole == currentRole;
     final alignment = mine ? Alignment.centerRight : Alignment.centerLeft;
+    final andinista = message.senderRole == ChatRole.andinista;
+    final bubbleColor = andinista ? AppColors.evergreen : AppColors.flareTint;
+    final foreground = andinista ? AppColors.ivory : AppColors.evergreen;
+    final roleColor = andinista ? AppColors.evergreen : AppColors.flare;
     return Align(
       alignment: alignment,
       child: ConstrainedBox(
@@ -277,7 +348,10 @@ class _MessageBubble extends StatelessWidget {
           key: Key('human-message-${message.id}'),
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 9),
           decoration: BoxDecoration(
-            color: mine ? colors.primary : colors.surfaceContainerHighest,
+            color: bubbleColor,
+            border: andinista
+                ? null
+                : Border.all(color: AppColors.flare, width: 1.5),
             borderRadius: BorderRadius.only(
               topLeft: const Radius.circular(14),
               topRight: const Radius.circular(14),
@@ -293,24 +367,22 @@ class _MessageBubble extends StatelessWidget {
               Text(
                 message.senderRole.label,
                 style: textTheme.labelSmall?.copyWith(
-                  color: mine ? colors.onPrimary : colors.primary,
-                  fontWeight: FontWeight.w800,
+                  color: andinista ? foreground : roleColor,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
               const SizedBox(height: 3),
               Text(
                 message.content,
-                style: textTheme.bodyLarge?.copyWith(
-                  color: mine ? colors.onPrimary : colors.onSurface,
-                ),
+                style: textTheme.bodyLarge?.copyWith(color: foreground),
               ),
               const SizedBox(height: 4),
               Text(
                 time,
                 style: textTheme.labelSmall?.copyWith(
-                  color: mine
-                      ? colors.onPrimary.withValues(alpha: 0.8)
-                      : colors.onSurfaceVariant,
+                  color: andinista
+                      ? AppColors.ivory.withValues(alpha: 0.82)
+                      : AppColors.evergreenMuted,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -327,12 +399,14 @@ class _MessageComposer extends StatelessWidget {
     required this.controller,
     required this.isSending,
     required this.errorMessage,
+    required this.onChanged,
     required this.onSend,
   });
 
   final TextEditingController controller;
   final bool isSending;
   final String? errorMessage;
+  final ValueChanged<String> onChanged;
   final VoidCallback onSend;
 
   @override
@@ -367,6 +441,7 @@ class _MessageComposer extends StatelessWidget {
                       minLines: 1,
                       maxLines: 4,
                       textInputAction: TextInputAction.send,
+                      onChanged: onChanged,
                       onSubmitted: (_) => onSend(),
                       decoration: const InputDecoration(
                         hintText: 'Escribe un mensaje',
@@ -394,6 +469,39 @@ class _MessageComposer extends StatelessWidget {
                 ],
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TypingIndicator extends StatelessWidget {
+  const _TypingIndicator({required this.role});
+
+  final ChatRole? role;
+
+  @override
+  Widget build(BuildContext context) {
+    if (role == null) {
+      return const SizedBox.shrink();
+    }
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      liveRegion: true,
+      label: '${role!.label} está escribiendo',
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            '${role!.label} está escribiendo...',
+            key: const Key('chat-typing-indicator'),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+              fontStyle: FontStyle.italic,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ),

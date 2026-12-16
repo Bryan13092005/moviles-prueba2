@@ -1,9 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/di/injection_container.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/alpine_pulse.dart';
 import '../../../chat/domain/entities/chat_message.dart';
 import '../../../chat/presentation/bloc/chat_bloc.dart';
 import '../../../chat/presentation/pages/chat_page.dart';
@@ -63,6 +66,7 @@ class _AndinistaView extends StatelessWidget {
           actions: [
             TextButton(
               onPressed: () => _exitRole(context),
+              style: TextButton.styleFrom(foregroundColor: AppColors.ivory),
               child: const Text('Salir'),
             ),
           ],
@@ -71,6 +75,7 @@ class _AndinistaView extends StatelessWidget {
           listenWhen: (previous, current) => previous.phase != current.phase,
           listener: (context, state) {
             if (state.phase == FallAlertPhase.countdown) {
+              HapticFeedback.heavyImpact();
               unawaited(_showFallCountdownDialog(context));
             } else if (ModalRoute.of(context)?.isCurrent == false) {
               Navigator.of(context).pop();
@@ -81,7 +86,7 @@ class _AndinistaView extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
                 children: [
-                  _Header(colorScheme: colorScheme),
+                  const _Header(),
                   const SizedBox(height: 14),
                   const _LocationTrackingCard(),
                   const SizedBox(height: 18),
@@ -162,21 +167,33 @@ class _AndinistaView extends StatelessWidget {
 
   Future<void> _showFallCountdownDialog(BuildContext context) {
     final bloc = context.read<FallDetectionBloc>();
-    return showDialog<void>(
+    return showGeneralDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) =>
+      barrierColor: const Color(0xB3003D05),
+      barrierLabel: 'Alerta de posible caída',
+      transitionDuration: const Duration(milliseconds: 280),
+      pageBuilder: (_, _, _) =>
           BlocProvider.value(value: bloc, child: const _FallCountdownDialog()),
+      transitionBuilder: (context, animation, secondaryAnimation, child) {
+        final curve = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeOutCubic,
+        );
+        return FadeTransition(
+          opacity: curve,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.88, end: 1).animate(curve),
+            child: child,
+          ),
+        );
+      },
     );
   }
 
-  Future<void> _exitRole(BuildContext context) async {
-    final stopped = Completer<void>();
-    context.read<FallDetectionBloc>().add(AndinistaSessionStopped(stopped));
-    await stopped.future;
-    if (!context.mounted) {
-      return;
-    }
+  void _exitRole(BuildContext context) {
+    context.read<FallDetectionBloc>().add(const AndinistaSessionStopped());
     context.read<AndinistaLocationBloc>().add(const AndinistaLocationStopped());
     Navigator.of(context).pop();
   }
@@ -227,7 +244,23 @@ class _LocationTrackingCard extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(icon, color: accent),
+                SizedBox(
+                  width: 40,
+                  height: 40,
+                  child: AlpinePulse(
+                    active: active,
+                    color: accent,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: active
+                            ? AppColors.evergreenTint
+                            : AppColors.ivory,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(icon, color: accent),
+                    ),
+                  ),
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -277,33 +310,42 @@ class _LocationTrackingCard extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.colorScheme});
-
-  final ColorScheme colorScheme;
+  const _Header();
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(Icons.hiking, color: colorScheme.primary),
-            const SizedBox(width: 8),
-            Text(
-              'Panel del Andinista',
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.w700),
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.evergreen,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.hiking, color: AppColors.ivory),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Panel del Andinista',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: AppColors.ivory,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                const Text(
+                  'Expedición EXP-COTOPAXI-01',
+                  style: TextStyle(color: AppColors.ivory),
+                ),
+              ],
             ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Expedición EXP-COTOPAXI-01',
-          style: Theme.of(context).textTheme.bodyMedium
-              ?.copyWith(color: colorScheme.onSurfaceVariant),
-        ),
-      ],
+          ),
+          const Icon(Icons.shield_outlined, color: AppColors.ivory),
+        ],
+      ),
     );
   }
 }
@@ -399,21 +441,18 @@ class _ModeBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final simulator = mode == SensorMode.simulator;
-    final color = simulator
-        ? Theme.of(context).colorScheme.tertiary
-        : const Color(0xFF176B58);
+    final color = simulator ? AppColors.flare : AppColors.evergreen;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: color,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color),
       ),
       child: Text(
         'LECTURA ${mode.label}',
         style: Theme.of(context).textTheme.labelMedium?.copyWith(
-          color: color,
-          fontWeight: FontWeight.w800,
+          color: AppColors.ivory,
+          fontWeight: FontWeight.w900,
           letterSpacing: 0.5,
         ),
       ),
@@ -490,61 +529,91 @@ class _FallCountdownDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     return BlocBuilder<FallDetectionBloc, FallDetectionState>(
       builder: (context, state) {
+        final progress = (state.remainingSeconds / 20).clamp(0.0, 1.0);
         return AlertDialog(
           key: const Key('fall-countdown'),
-          backgroundColor: colorScheme.errorContainer,
+          backgroundColor: AppColors.flare,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: colorScheme.error, width: 2),
+            borderRadius: BorderRadius.circular(22),
+            side: const BorderSide(color: AppColors.ivory, width: 2),
           ),
-          contentPadding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
+          insetPadding: const EdgeInsets.all(18),
+          contentPadding: const EdgeInsets.fromLTRB(22, 24, 22, 16),
           content: Semantics(
             liveRegion: true,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
+                const Icon(
                   Icons.warning_amber_rounded,
-                  size: 48,
-                  color: colorScheme.error,
+                  size: 52,
+                  color: AppColors.ivory,
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Text(
                   'POSIBLE CAÍDA',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    color: colorScheme.onErrorContainer,
+                    color: AppColors.ivory,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
+                const Text(
                   'La alerta se enviará automáticamente en',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: colorScheme.onErrorContainer),
-                ),
-                Text(
-                  '${state.remainingSeconds}s',
-                  key: const Key('countdown-seconds'),
-                  style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                    color: colorScheme.onErrorContainer,
-                    fontWeight: FontWeight.w900,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                  style: TextStyle(
+                    color: AppColors.ivory,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 8),
+                SizedBox(
+                  key: const Key('countdown-seconds'),
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    transitionBuilder: (child, animation) => ScaleTransition(
+                      scale: Tween<double>(begin: 0.78, end: 1).animate(
+                        CurvedAnimation(
+                          parent: animation,
+                          curve: Curves.easeOutCubic,
+                        ),
+                      ),
+                      child: FadeTransition(opacity: animation, child: child),
+                    ),
+                    child: Text(
+                      '${state.remainingSeconds}s',
+                      key: ValueKey(state.remainingSeconds),
+                      style: Theme.of(context).textTheme.displayLarge?.copyWith(
+                        color: AppColors.ivory,
+                        fontWeight: FontWeight.w900,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 10,
+                    color: AppColors.ivory,
+                    backgroundColor: AppColors.flareOutline,
+                  ),
+                ),
+                const SizedBox(height: 18),
                 FilledButton(
                   key: const Key('confirm-safe-button'),
                   onPressed: () => context.read<FallDetectionBloc>().add(
                     const AndinistaConfirmedSafe(),
                   ),
                   style: FilledButton.styleFrom(
-                    backgroundColor: colorScheme.error,
-                    foregroundColor: colorScheme.onError,
-                    minimumSize: const Size.fromHeight(56),
+                    backgroundColor: AppColors.ivory,
+                    foregroundColor: AppColors.evergreen,
+                    minimumSize: const Size.fromHeight(64),
                   ),
                   child: const Text(
                     'ESTOY BIEN',
@@ -598,7 +667,7 @@ class _OutcomePanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = isDanger
         ? Theme.of(context).colorScheme.error
-        : const Color(0xFF176B58);
+        : AppColors.evergreen;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(

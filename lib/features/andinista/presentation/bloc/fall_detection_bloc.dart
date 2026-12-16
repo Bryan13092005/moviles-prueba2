@@ -40,17 +40,7 @@ class FallDetectionBloc extends Bloc<FallDetectionEvent, FallDetectionState> {
     FallDetectionStarted event,
     Emitter<FallDetectionState> emit,
   ) async {
-    try {
-      await _audioDataSource.startAndinistaSession();
-    } on MissingPluginException {
-      // The native foreground service is Android-only.
-    } on PlatformException catch (error) {
-      emit(
-        state.copyWith(
-          errorMessage: error.message ?? 'No se pudo activar el monitoreo.',
-        ),
-      );
-    }
+    unawaited(_startNativeSession());
     _sensorSubscription ??= _accelerometerRepository.readings.listen(
       (reading) => add(FallDetectionReadingUpdated(reading)),
       onError: (Object error) => add(FallSensorFailed(error.toString())),
@@ -60,27 +50,39 @@ class FallDetectionBloc extends Bloc<FallDetectionEvent, FallDetectionState> {
     } on Object catch (error) {
       emit(state.copyWith(errorMessage: _message(error)));
     }
+  }
 
-    Future<void> _onSessionStopped(
-      AndinistaSessionStopped event,
-      Emitter<FallDetectionState> emit,
-    ) async {
-      _countdownTimer?.cancel();
-      try {
-        await _audioDataSource.stopAndinistaSession();
-      } on MissingPluginException {
-        // The native foreground service is Android-only.
-      } finally {
-        event.completion?.complete();
-      }
-      emit(
-        state.copyWith(
-          phase: FallAlertPhase.monitoring,
-          remainingSeconds: _countdownDurationSeconds,
-          clearError: true,
-        ),
+  Future<void> _startNativeSession() async {
+    try {
+      await _audioDataSource.startAndinistaSession();
+    } on MissingPluginException {
+      // The native foreground service is Android-only.
+    } on PlatformException catch (error) {
+      add(
+        FallSensorFailed(error.message ?? 'No se pudo activar el monitoreo.'),
       );
     }
+  }
+
+  Future<void> _onSessionStopped(
+    AndinistaSessionStopped event,
+    Emitter<FallDetectionState> emit,
+  ) async {
+    _countdownTimer?.cancel();
+    try {
+      await _audioDataSource.stopAndinistaSession();
+    } on MissingPluginException {
+      // The native foreground service is Android-only.
+    } finally {
+      event.completion?.complete();
+    }
+    emit(
+      state.copyWith(
+        phase: FallAlertPhase.monitoring,
+        remainingSeconds: _countdownDurationSeconds,
+        clearError: true,
+      ),
+    );
   }
 
   Future<void> _onModeChanged(

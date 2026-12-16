@@ -5,6 +5,7 @@ import 'package:rescate_andinista/features/andinista/data/datasources/alert_audi
 import 'package:rescate_andinista/features/andinista/domain/entities/fall_event.dart';
 import 'package:rescate_andinista/features/andinista/domain/repositories/fall_alert_repository.dart';
 import 'package:rescate_andinista/features/chat/domain/entities/chat_message.dart';
+import 'package:rescate_andinista/features/chat/domain/entities/typing_status.dart';
 import 'package:rescate_andinista/features/chat/domain/repositories/chat_repository.dart';
 import 'package:rescate_andinista/features/chat/presentation/bloc/chat_bloc.dart';
 import 'package:rescate_andinista/features/rescatista/presentation/bloc/rescatista_alert_bloc.dart';
@@ -81,6 +82,34 @@ void main() {
 
     expect(bloc.state.unreadCount, 0);
     expect(bloc.state.latestNotificationId, isNull);
+  });
+
+  test('shows and clears another participant typing status', () async {
+    repository = FakeChatRepository();
+    bloc = ChatBloc(repository, ChatRole.andinista)..add(const ChatStarted());
+    await _drainEvents();
+
+    repository.emitTyping(
+      const TypingStatus(role: ChatRole.rescatista, isTyping: true),
+    );
+    await _drainEvents();
+    expect(bloc.state.typingRole, ChatRole.rescatista);
+
+    repository.emitTyping(
+      const TypingStatus(role: ChatRole.rescatista, isTyping: false),
+    );
+    await _drainEvents();
+    expect(bloc.state.typingRole, isNull);
+  });
+
+  test('publishes typing state for the current role', () async {
+    repository = FakeChatRepository();
+    bloc = ChatBloc(repository, ChatRole.andinista)
+      ..add(const ChatTypingRequested(true));
+    await _drainEvents();
+
+    expect(repository.typingRole, ChatRole.andinista);
+    expect(repository.isTyping, isTrue);
   });
 
   test(
@@ -200,12 +229,17 @@ class FakeChatRepository implements ChatRepository {
   final List<ChatMessage> history;
   final StreamController<ChatMessage> _messages =
       StreamController<ChatMessage>.broadcast();
+  final StreamController<TypingStatus> _typing =
+      StreamController<TypingStatus>.broadcast();
 
   ChatRole? sentRole;
   String? sentSenderId;
   String? sentContent;
+  ChatRole? typingRole;
+  bool? isTyping;
 
   void emit(ChatMessage message) => _messages.add(message);
+  void emitTyping(TypingStatus status) => _typing.add(status);
 
   @override
   Future<List<ChatMessage>> getHistory() async => List.of(history);
@@ -224,7 +258,22 @@ class FakeChatRepository implements ChatRepository {
   @override
   Stream<ChatMessage> watchMessages() => _messages.stream;
 
-  Future<void> close() => _messages.close();
+  @override
+  Future<void> setTyping({
+    required ChatRole senderRole,
+    required bool isTyping,
+  }) async {
+    typingRole = senderRole;
+    this.isTyping = isTyping;
+  }
+
+  @override
+  Stream<TypingStatus> watchTyping() => _typing.stream;
+
+  Future<void> close() async {
+    await _messages.close();
+    await _typing.close();
+  }
 }
 
 class FakeFallAlertRepository implements FallAlertRepository {

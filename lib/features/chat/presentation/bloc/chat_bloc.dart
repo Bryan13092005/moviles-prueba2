@@ -4,6 +4,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../domain/entities/chat_message.dart';
+import '../../domain/entities/typing_status.dart';
 import '../../domain/repositories/chat_repository.dart';
 
 enum ChatStatus { loading, ready, error }
@@ -42,6 +43,24 @@ class ChatNotificationsRead extends ChatEvent {
   const ChatNotificationsRead();
 }
 
+class ChatTypingRequested extends ChatEvent {
+  const ChatTypingRequested(this.isTyping);
+
+  final bool isTyping;
+
+  @override
+  List<Object?> get props => [isTyping];
+}
+
+class ChatTypingStatusReceived extends ChatEvent {
+  const ChatTypingStatusReceived(this.status);
+
+  final TypingStatus status;
+
+  @override
+  List<Object?> get props => [status];
+}
+
 class ChatFailed extends ChatEvent {
   const ChatFailed(this.message);
 
@@ -60,6 +79,7 @@ class ChatState extends Equatable {
     this.latestCriticalAlertId,
     this.latestNotificationId,
     this.unreadCount = 0,
+    this.typingRole,
   });
 
   final List<ChatMessage> messages;
@@ -69,6 +89,7 @@ class ChatState extends Equatable {
   final String? latestCriticalAlertId;
   final String? latestNotificationId;
   final int unreadCount;
+  final ChatRole? typingRole;
 
   ChatState copyWith({
     List<ChatMessage>? messages,
@@ -78,6 +99,8 @@ class ChatState extends Equatable {
     String? latestCriticalAlertId,
     String? latestNotificationId,
     int? unreadCount,
+    ChatRole? typingRole,
+    bool clearTypingRole = false,
     bool clearError = false,
   }) {
     return ChatState(
@@ -89,6 +112,7 @@ class ChatState extends Equatable {
           latestCriticalAlertId ?? this.latestCriticalAlertId,
       latestNotificationId: latestNotificationId ?? this.latestNotificationId,
       unreadCount: unreadCount ?? this.unreadCount,
+      typingRole: clearTypingRole ? null : typingRole ?? this.typingRole,
     );
   }
 
@@ -101,6 +125,7 @@ class ChatState extends Equatable {
     latestCriticalAlertId,
     latestNotificationId,
     unreadCount,
+    typingRole,
   ];
 }
 
@@ -110,16 +135,24 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<ChatMessageReceived>(_onMessageReceived);
     on<ChatSendRequested>(_onSendRequested);
     on<ChatNotificationsRead>(_onNotificationsRead);
+    on<ChatTypingRequested>(_onTypingRequested);
+    on<ChatTypingStatusReceived>(_onTypingStatusReceived);
     on<ChatFailed>(_onFailed);
   }
 
   final ChatRepository _repository;
   final ChatRole role;
   StreamSubscription<ChatMessage>? _messageSubscription;
+  StreamSubscription<TypingStatus>? _typingSubscription;
+  Timer? _typingTimeout;
 
   Future<void> _onStarted(ChatStarted event, Emitter<ChatState> emit) async {
     _messageSubscription ??= _repository.watchMessages().listen(
       (message) => add(ChatMessageReceived(message)),
+      onError: (Object error) => add(ChatFailed(_message(error))),
+    );
+    _typingSubscription ??= _repository.watchTyping().listen(
+      (status) => add(ChatTypingStatusReceived(status)),
       onError: (Object error) => add(ChatFailed(_message(error))),
     );
 
@@ -171,6 +204,47 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     Emitter<ChatState> emit,
   ) {
     emit(state.copyWith(unreadCount: 0));
+  }
+
+  Future<void> _onTypingRequested(
+    ChatTypingRequested event,
+    Emitter<ChatState> emit,
+  ) async {
+    try {
+      await _repository.setTyping(senderRole: role, isTyping: event.isTyping);
+    } on Object catch (error) {
+      emit(
+        state.copyWith(
+          errorMessage:
+              'No se pudo compartir el estado de escritura: '
+              '${_message(error)}',
+        ),
+      );
+    }
+  }
+
+  void _onTypingStatusReceived(
+    ChatTypingStatusReceived event,
+    Emitter<ChatState> emit,
+  ) {
+    if (event.status.role == role) {
+      return;
+    }
+
+    _typingTimeout?.cancel();
+    if (event.status.isTyping) {
+      emit(state.copyWith(typingRole: event.status.role));
+      _typingTimeout = Timer(
+        const Duration(seconds: 4),
+        () => add(
+          ChatTypingStatusReceived(
+            TypingStatus(role: event.status.role, isTyping: false),
+          ),
+        ),
+      );
+    } else if (state.typingRole == event.status.role) {
+      emit(state.copyWith(clearTypingRole: true));
+    }
   }
 
   Future<void> _onSendRequested(
@@ -233,7 +307,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   @override
   Future<void> close() async {
+    _typingTimeout?.cancel();
     await _messageSubscription?.cancel();
+    await _typingSubscription?.cancel();
     return super.close();
   }
 }
