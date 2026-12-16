@@ -1,11 +1,13 @@
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/di/injection_container.dart';
 import 'features/role_selection/presentation/pages/role_selection_page.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  configureDependencies();
+  await dotenv.load(fileName: '.env');
+  configureDependencies(environment: dotenv.env);
   runApp(const MyApp());
 }
 

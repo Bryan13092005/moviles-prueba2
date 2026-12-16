@@ -1,0 +1,208 @@
+import 'dart:async';
+
+import 'package:equatable/equatable.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../domain/entities/chat_message.dart';
+import '../../domain/repositories/chat_repository.dart';
+
+enum ChatStatus { loading, ready, error }
+
+sealed class ChatEvent extends Equatable {
+  const ChatEvent();
+
+  @override
+  List<Object?> get props => [];
+}
+
+class ChatStarted extends ChatEvent {
+  const ChatStarted();
+}
+
+class ChatMessageReceived extends ChatEvent {
+  const ChatMessageReceived(this.message, {this.fromRealtime = true});
+
+  final ChatMessage message;
+  final bool fromRealtime;
+
+  @override
+  List<Object?> get props => [message, fromRealtime];
+}
+
+class ChatSendRequested extends ChatEvent {
+  const ChatSendRequested(this.content);
+
+  final String content;
+
+  @override
+  List<Object?> get props => [content];
+}
+
+class ChatFailed extends ChatEvent {
+  const ChatFailed(this.message);
+
+  final String message;
+
+  @override
+  List<Object?> get props => [message];
+}
+
+class ChatState extends Equatable {
+  const ChatState({
+    required this.messages,
+    this.status = ChatStatus.loading,
+    this.isSending = false,
+    this.errorMessage,
+    this.latestCriticalAlertId,
+  });
+
+  final List<ChatMessage> messages;
+  final ChatStatus status;
+  final bool isSending;
+  final String? errorMessage;
+  final String? latestCriticalAlertId;
+
+  ChatState copyWith({
+    List<ChatMessage>? messages,
+    ChatStatus? status,
+    bool? isSending,
+    String? errorMessage,
+    String? latestCriticalAlertId,
+    bool clearError = false,
+  }) {
+    return ChatState(
+      messages: messages ?? this.messages,
+      status: status ?? this.status,
+      isSending: isSending ?? this.isSending,
+      errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
+      latestCriticalAlertId:
+          latestCriticalAlertId ?? this.latestCriticalAlertId,
+    );
+  }
+
+  @override
+  List<Object?> get props => [
+    messages,
+    status,
+    isSending,
+    errorMessage,
+    latestCriticalAlertId,
+  ];
+}
+
+class ChatBloc extends Bloc<ChatEvent, ChatState> {
+  ChatBloc(this._repository, this.role) : super(const ChatState(messages: [])) {
+    on<ChatStarted>(_onStarted);
+    on<ChatMessageReceived>(_onMessageReceived);
+    on<ChatSendRequested>(_onSendRequested);
+    on<ChatFailed>(_onFailed);
+  }
+
+  final ChatRepository _repository;
+  final ChatRole role;
+  StreamSubscription<ChatMessage>? _messageSubscription;
+
+  Future<void> _onStarted(ChatStarted event, Emitter<ChatState> emit) async {
+    _messageSubscription ??= _repository.watchMessages().listen(
+      (message) => add(ChatMessageReceived(message)),
+      onError: (Object error) => add(ChatFailed(_message(error))),
+    );
+
+    emit(state.copyWith(status: ChatStatus.loading, clearError: true));
+    try {
+      final history = await _repository.getHistory();
+      emit(
+        state.copyWith(
+          status: ChatStatus.ready,
+          messages: _merge(state.messages, history),
+          clearError: true,
+        ),
+      );
+    } on Object catch (error) {
+      emit(
+        state.copyWith(status: ChatStatus.error, errorMessage: _message(error)),
+      );
+    }
+  }
+
+  void _onMessageReceived(ChatMessageReceived event, Emitter<ChatState> emit) {
+    final messages = _merge(state.messages, [event.message]);
+    emit(
+      state.copyWith(
+        messages: messages,
+        status: ChatStatus.ready,
+        latestCriticalAlertId:
+            event.fromRealtime &&
+                role == ChatRole.rescatista &&
+                event.message.isCriticalAlert
+            ? event.message.id
+            : state.latestCriticalAlertId,
+        clearError: true,
+      ),
+    );
+  }
+
+  Future<void> _onSendRequested(
+    ChatSendRequested event,
+    Emitter<ChatState> emit,
+  ) async {
+    final content = event.content.trim();
+    if (content.isEmpty || state.isSending) {
+      return;
+    }
+
+    emit(state.copyWith(isSending: true, clearError: true));
+    try {
+      await _repository.sendMessage(
+        senderRole: role,
+        senderId: role == ChatRole.andinista ? 'AND-01' : 'RES-01',
+        content: content,
+      );
+      emit(state.copyWith(isSending: false, clearError: true));
+    } on Object catch (error) {
+      emit(
+        state.copyWith(
+          isSending: false,
+          errorMessage: 'No se pudo enviar el mensaje: ${_message(error)}',
+        ),
+      );
+    }
+  }
+
+  void _onFailed(ChatFailed event, Emitter<ChatState> emit) {
+    emit(
+      state.copyWith(
+        status: state.messages.isEmpty ? ChatStatus.error : ChatStatus.ready,
+        errorMessage: event.message,
+      ),
+    );
+  }
+
+  List<ChatMessage> _merge(
+    List<ChatMessage> current,
+    List<ChatMessage> incoming,
+  ) {
+    final byId = <String, ChatMessage>{
+      for (final message in [...current, ...incoming]) message.id: message,
+    };
+    final result = byId.values.toList()
+      ..sort((a, b) {
+        final byTime = a.createdAt.compareTo(b.createdAt);
+        return byTime != 0 ? byTime : a.id.compareTo(b.id);
+      });
+    return List<ChatMessage>.unmodifiable(result);
+  }
+
+  String _message(Object error) {
+    final message = error.toString();
+    return message.startsWith('Exception: ')
+        ? message.substring('Exception: '.length)
+        : message;
+  }
+
+  @override
+  Future<void> close() async {
+    await _messageSubscription?.cancel();
+    return super.close();
+  }
+}

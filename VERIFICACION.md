@@ -3,14 +3,18 @@
 | Funcionalidad | Escenario | Cómo lo probé | Resultado | Evidencia |
 | :--- | :--- | :--- | :--- | :--- |
 | Selección de rol | 1 - Entrar con un rol | `flutter test test/widget_test.dart` | Correcto | Pruebas Andinista y Rescatista en `test/widget_test.dart` |
-| Selección de rol | 2 - Salir del rol | `flutter test test/widget_test.dart` | Correcto; no se inicia GPS en este alcance | Las pruebas verifican volver al selector en `test/widget_test.dart` |
-| Detección de caídas | 3 - Lectura del sensor | Pendiente de implementación | Pendiente | — |
-| Detección de caídas | 4 - Posible caída | Pendiente de implementación | Pendiente | — |
-| Detección de caídas | 5 - El andinista está bien | Pendiente de implementación | Pendiente | — |
-| Detección de caídas | 6 - Sin respuesta | Pendiente de implementación | Pendiente | — |
-| Posición en el mapa | 7 - Seguimiento | Pendiente de implementación | Pendiente | — |
-| Posición en el mapa | 8 - Permiso negado | Pendiente de implementación | Pendiente | — |
-| Clima en la posición | 9 - Consulta del clima | Pendiente de implementación | Pendiente | — |
-| Clima en la posición | 10 - Falla de la API | Pendiente de implementación | Pendiente | — |
-| Chat | 11 - Mensajes en tiempo real | Pendiente de implementación | Pendiente | — |
-| Chat | 12 - Historial y mensajes del sistema | Pendiente de implementación | Pendiente | — |
+| Selección de rol | 2 - Salir del rol | `flutter test test/location_tracking_bloc_test.dart test/widget_test.dart` | Correcto; al salir se cancela el temporizador GPS y no hay publicaciones posteriores | `Salir` vuelve al selector y la prueba `Salir stops all later GPS publications` verifica el conteo estable |
+| Detección de caídas | 3 - Lectura del sensor | `flutter test test/fall_detection_bloc_test.dart test/widget_test.dart` | Correcto; muestra magnitud, modo REAL/SIMULADA y actualiza la lectura del simulador | Pruebas de cambio de modo, promedio móvil y widget del acelerómetro |
+| Detección de caídas | 4 - Posible caída | `flutter test test/fall_detection_bloc_test.dart test/widget_test.dart` | Correcto; inicia 20 s, activa alarma nativa al 100% y muestra `ESTOY BIEN` | Pruebas `starts a 20 second countdown...` y `Andinista can switch to simulator...` |
+| Detección de caídas | 5 - El andinista está bien | `flutter test test/fall_detection_bloc_test.dart test/chat_bloc_test.dart` | Correcto; detiene el audio, no registra caída y publica `ESTOY BIEN` como mensaje automático | FallDetectionBloc llama `confirmSafe`; el historial del chat diferencia el mensaje del sistema |
+| Detección de caídas | 6 - Sin respuesta | `flutter test test/fall_detection_bloc_test.dart test/chat_bloc_test.dart` | Correcto; al llegar a 0 registra GPS y caída, publica `ALERTA DE CAÍDA` y activa estado visual + sonido en Rescatista | Pruebas `reports one fall...` y `system fall alert activates rescuer visual state and audio` |
+| Posición en el mapa | 7 - Seguimiento | `flutter test test/location_tracking_bloc_test.dart` + `flutter analyze` | Correcto; publicación inicial y cada 15 s, `flutter_map` con OSM y actualización Realtime sin reconstruir la página | Pruebas `Andinista publishes immediately and every 15 seconds` y `Rescatista receives a Realtime location without restart` |
+| Posición en el mapa | 8 - Permiso negado | `flutter test test/location_tracking_bloc_test.dart` | Correcto; se informa la necesidad del permiso en alta montaña, se detiene la publicación y el rol permanece activo | Prueba `Denied location permission keeps the role active` y estado visual `Se requiere permiso de ubicación` |
+| Clima en la posición | 9 - Consulta del clima | `flutter test test/weather_test.dart` + `flutter analyze` | Correcto; `Actualizar` consulta Open-Meteo directamente con `Dio`, usando la coordenada rastreada y mostrando temperatura en °C y viento en km/h | Pruebas `requests Open-Meteo fields for the tracked coordinates` y `weather card retries a failed request...` |
+| Clima en la posición | 10 - Falla de la API | `flutter test test/weather_test.dart` | Correcto; timeout, desconexión u otro fallo termina en estado recuperable, muestra exactamente `No se pudo obtener el clima` y permite `Reintentar` sin cerrar la app | Pruebas `propagates network failures without converting them to data`, `WeatherBloc uses the coordinates and exposes a recoverable error` y `weather card retries...` |
+| Chat | 11 - Mensajes en tiempo real | `flutter test test/chat_bloc_test.dart test/widget_test.dart` | Correcto; ambos roles se conectan a INSERT de `messages` mediante Supabase Realtime y ven nuevos mensajes sin recargar | `ChatRemoteDataSource.watchMessages`, prueba `loads history...and merges Realtime messages` y recorrido de widgets |
+| Chat | 12 - Historial y mensajes del sistema | `flutter test test/chat_bloc_test.dart test/widget_test.dart` | Correcto; consulta el historial con orden ascendente, deduplica por id y presenta sistema separado de humanos | Pruebas de orden cronológico, `both roles can open the ordered visual chat` y estilos diferenciados para `ESTOY BIEN`/`ALERTA DE CAÍDA` |
+
+Configuración de Supabase: `flutter test test/supabase_configuration_test.dart`
+verifica la carga del recurso `.env` al iniciar y el rechazo de valores ausentes
+o vacíos, usando datos de prueba sin conexión al servidor.

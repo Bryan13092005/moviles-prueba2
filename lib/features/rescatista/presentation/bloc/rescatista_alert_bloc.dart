@@ -41,28 +41,47 @@ class RescatistaAlertAcknowledged extends RescatistaAlertEvent {
   const RescatistaAlertAcknowledged();
 }
 
+class RescatistaSystemAlertReceived extends RescatistaAlertEvent {
+  const RescatistaSystemAlertReceived(this.message);
+
+  final String message;
+
+  @override
+  List<Object?> get props => [message];
+}
+
 class RescatistaAlertState extends Equatable {
-  const RescatistaAlertState({this.latestEvent, this.errorMessage});
+  const RescatistaAlertState({
+    this.latestEvent,
+    this.systemAlertMessage,
+    this.errorMessage,
+  });
 
   final FallEvent? latestEvent;
+  final String? systemAlertMessage;
   final String? errorMessage;
 
-  bool get hasCriticalAlert => latestEvent != null;
+  bool get hasCriticalAlert =>
+      latestEvent != null || systemAlertMessage != null;
 
   RescatistaAlertState copyWith({
     FallEvent? latestEvent,
+    String? systemAlertMessage,
     String? errorMessage,
     bool clearAlert = false,
     bool clearError = false,
   }) {
     return RescatistaAlertState(
       latestEvent: clearAlert ? null : latestEvent ?? this.latestEvent,
+      systemAlertMessage: clearAlert
+          ? null
+          : systemAlertMessage ?? this.systemAlertMessage,
       errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
     );
   }
 
   @override
-  List<Object?> get props => [latestEvent, errorMessage];
+  List<Object?> get props => [latestEvent, systemAlertMessage, errorMessage];
 }
 
 class RescatistaAlertBloc
@@ -71,6 +90,7 @@ class RescatistaAlertBloc
     : super(const RescatistaAlertState()) {
     on<RescatistaAlertStarted>(_onStarted);
     on<CriticalFallReceived>(_onCriticalFallReceived);
+    on<RescatistaSystemAlertReceived>(_onSystemAlertReceived);
     on<RescatistaAlertFailed>(_onFailed);
     on<RescatistaAlertAcknowledged>(_onAcknowledged);
   }
@@ -94,21 +114,15 @@ class RescatistaAlertBloc
     Emitter<RescatistaAlertState> emit,
   ) async {
     emit(state.copyWith(latestEvent: event.event, clearError: true));
-    try {
-      await _audioDataSource.startAlarm();
-    } on MissingPluginException {
-      emit(
-        state.copyWith(
-          errorMessage: 'La alarma nativa solo está disponible en Android.',
-        ),
-      );
-    } on PlatformException catch (error) {
-      emit(
-        state.copyWith(
-          errorMessage: error.message ?? 'No se pudo activar la alarma.',
-        ),
-      );
-    }
+    await _startAlarm(emit);
+  }
+
+  Future<void> _onSystemAlertReceived(
+    RescatistaSystemAlertReceived event,
+    Emitter<RescatistaAlertState> emit,
+  ) async {
+    emit(state.copyWith(systemAlertMessage: event.message, clearError: true));
+    await _startAlarm(emit);
   }
 
   void _onFailed(
@@ -129,6 +143,24 @@ class RescatistaAlertBloc
       emit(
         state.copyWith(
           errorMessage: error.message ?? 'No se pudo detener la alarma.',
+        ),
+      );
+    }
+  }
+
+  Future<void> _startAlarm(Emitter<RescatistaAlertState> emit) async {
+    try {
+      await _audioDataSource.startAlarm();
+    } on MissingPluginException {
+      emit(
+        state.copyWith(
+          errorMessage: 'La alarma nativa solo está disponible en Android.',
+        ),
+      );
+    } on PlatformException catch (error) {
+      emit(
+        state.copyWith(
+          errorMessage: error.message ?? 'No se pudo activar la alarma.',
         ),
       );
     }

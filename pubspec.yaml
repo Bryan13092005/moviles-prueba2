@@ -46,6 +46,7 @@ dependencies:
   latlong2: ^0.10.1
   dio: ^5.11.1
   intl: ^0.20.3
+  flutter_dotenv: ^6.0.2
 
 dev_dependencies:
   flutter_test:

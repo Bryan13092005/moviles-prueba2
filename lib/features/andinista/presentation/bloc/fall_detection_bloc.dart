@@ -232,13 +232,14 @@ class FallDetectionBloc extends Bloc<FallDetectionEvent, FallDetectionState> {
   @override
   Future<void> close() async {
     _countdownTimer?.cancel();
+    final sensorDisposal = _accelerometerRepository.dispose();
     await _sensorSubscription?.cancel();
     try {
       await _audioDataSource.stopAlarm();
     } on MissingPluginException {
       // Android-only channel is unavailable in host-side widget tests.
     }
-    await _accelerometerRepository.dispose();
+    await sensorDisposal;
     return super.close();
   }
 }

@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/di/injection_container.dart';
+import '../../../chat/domain/entities/chat_message.dart';
+import '../../../chat/presentation/pages/chat_page.dart';
+import '../../../chat/presentation/widgets/chat_access_bar.dart';
 import '../../domain/entities/sensor_mode.dart';
 import '../../../tracking/presentation/bloc/andinista_location_bloc.dart';
 import '../bloc/fall_detection_bloc.dart';
@@ -52,7 +57,15 @@ class _AndinistaView extends StatelessWidget {
           ),
         ],
       ),
-      body: BlocBuilder<FallDetectionBloc, FallDetectionState>(
+      body: BlocConsumer<FallDetectionBloc, FallDetectionState>(
+        listenWhen: (previous, current) => previous.phase != current.phase,
+        listener: (context, state) {
+          if (state.phase == FallAlertPhase.countdown) {
+            unawaited(_showFallCountdownDialog(context));
+          } else if (ModalRoute.of(context)?.isCurrent == false) {
+            Navigator.of(context).pop();
+          }
+        },
         builder: (context, state) {
           return SafeArea(
             child: ListView(
@@ -66,10 +79,7 @@ class _AndinistaView extends StatelessWidget {
                 const SizedBox(height: 14),
                 if (state.mode == SensorMode.simulator)
                   _SimulatorControls(state: state),
-                if (state.phase == FallAlertPhase.countdown) ...[
-                  const SizedBox(height: 18),
-                  _CountdownPanel(state: state),
-                ] else if (state.phase == FallAlertPhase.confirming) ...[
+                if (state.phase == FallAlertPhase.confirming) ...[
                   const SizedBox(height: 18),
                   const _ProgressPanel(),
                 ] else if (state.phase == FallAlertPhase.alerted) ...[
@@ -99,6 +109,25 @@ class _AndinistaView extends StatelessWidget {
           );
         },
       ),
+      bottomNavigationBar: ChatAccessBar(onPressed: () => _openChat(context)),
+    );
+  }
+
+  void _openChat(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const ChatPage(role: ChatRole.andinista),
+      ),
+    );
+  }
+
+  Future<void> _showFallCountdownDialog(BuildContext context) {
+    final bloc = context.read<FallDetectionBloc>();
+    return showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) =>
+          BlocProvider.value(value: bloc, child: const _FallCountdownDialog()),
     );
   }
 
@@ -411,73 +440,78 @@ class _SimulatorControls extends StatelessWidget {
   }
 }
 
-class _CountdownPanel extends StatelessWidget {
-  const _CountdownPanel({required this.state});
-
-  final FallDetectionState state;
+class _FallCountdownDialog extends StatelessWidget {
+  const _FallCountdownDialog();
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        key: const Key('fall-countdown'),
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: colorScheme.errorContainer,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: colorScheme.error, width: 2),
-        ),
-        child: Column(
-          children: [
-            Icon(
-              Icons.warning_amber_rounded,
-              size: 38,
-              color: colorScheme.error,
+    return BlocBuilder<FallDetectionBloc, FallDetectionState>(
+      builder: (context, state) {
+        return AlertDialog(
+          key: const Key('fall-countdown'),
+          backgroundColor: colorScheme.errorContainer,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: colorScheme.error, width: 2),
+          ),
+          contentPadding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
+          content: Semantics(
+            liveRegion: true,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.warning_amber_rounded,
+                  size: 48,
+                  color: colorScheme.error,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'POSIBLE CAÍDA',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    color: colorScheme.onErrorContainer,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'La alerta se enviará automáticamente en',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: colorScheme.onErrorContainer),
+                ),
+                Text(
+                  '${state.remainingSeconds}s',
+                  key: const Key('countdown-seconds'),
+                  style: Theme.of(context).textTheme.displayLarge?.copyWith(
+                    color: colorScheme.onErrorContainer,
+                    fontWeight: FontWeight.w900,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  key: const Key('confirm-safe-button'),
+                  onPressed: () => context.read<FallDetectionBloc>().add(
+                    const AndinistaConfirmedSafe(),
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colorScheme.error,
+                    foregroundColor: colorScheme.onError,
+                    minimumSize: const Size.fromHeight(56),
+                  ),
+                  child: const Text(
+                    'ESTOY BIEN',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              'POSIBLE CAÍDA',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                color: colorScheme.onErrorContainer,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'La alerta se enviará automáticamente en',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: colorScheme.onErrorContainer),
-            ),
-            Text(
-              '${state.remainingSeconds}s',
-              key: const Key('countdown-seconds'),
-              style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                color: colorScheme.onErrorContainer,
-                fontWeight: FontWeight.w900,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-            const SizedBox(height: 12),
-            FilledButton(
-              key: const Key('confirm-safe-button'),
-              onPressed: () => context.read<FallDetectionBloc>().add(
-                const AndinistaConfirmedSafe(),
-              ),
-              style: FilledButton.styleFrom(
-                backgroundColor: colorScheme.error,
-                foregroundColor: colorScheme.onError,
-                minimumSize: const Size.fromHeight(56),
-              ),
-              child: const Text(
-                'ESTOY BIEN',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }

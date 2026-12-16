@@ -20,13 +20,13 @@ class FallAlertRepositoryImpl implements FallAlertRepository {
       longitude: position.longitude,
     );
     await _remoteDataSource.insertSystemMessage(
-      'ALERTA: no se recibió respuesta del andinista AND-01 tras una posible caída.',
+      'ALERTA DE CAÍDA: AND-01 no respondió tras 20 segundos.',
     );
   }
 
   @override
   Future<void> confirmSafe() => _remoteDataSource.insertSystemMessage(
-    'El andinista AND-01 confirmó que está bien.',
+    'ESTOY BIEN: El andinista AND-01 confirmó que no necesita asistencia.',
   );
 
   @override

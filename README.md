@@ -2,6 +2,17 @@
 
 A new Flutter project.
 
+## Configuración de Supabase
+
+Copia `.env-example` como `.env` en la raíz y completa `SUPABASE_URL` y
+`SUPABASE_ANON_KEY` con la URL del proyecto y su clave pública anon o
+publishable. Ejecuta `flutter pub get` y luego `flutter run`. La aplicación
+carga `.env` automáticamente al iniciar.
+
+El archivo `.env` se incluye en la aplicación y sus valores pueden extraerse;
+nunca pongas claves secretas ni `service_role` allí. La clave pública no
+reemplaza las políticas de seguridad de Supabase.
+
 ## Getting Started
 
 This project is a starting point for a Flutter application.

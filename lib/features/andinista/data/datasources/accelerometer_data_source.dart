@@ -30,6 +30,7 @@ class AccelerometerDataSource {
   DateTime? _impactAt;
   List<double>? _impactDirection;
   bool _fallInProgress = false;
+  bool _disposed = false;
 
   Stream<AccelerationReading> get readings => _controller.stream;
 
@@ -38,6 +39,9 @@ class AccelerometerDataSource {
   }
 
   Future<void> setMode(SensorMode mode) async {
+    if (_disposed) {
+      return;
+    }
     if (!_controller.isClosed && _mode == mode && _isSourceActive) {
       return;
     }
@@ -46,6 +50,9 @@ class AccelerometerDataSource {
     _resetDetection();
     await _realSubscription?.cancel();
     _realSubscription = null;
+    if (_disposed) {
+      return;
+    }
     _simulatorTimer?.cancel();
     _fallTimer?.cancel();
 
@@ -75,7 +82,13 @@ class AccelerometerDataSource {
   }
 
   Future<void> simulateFall() async {
+    if (_disposed) {
+      return;
+    }
     await setMode(SensorMode.simulator);
+    if (_disposed) {
+      return;
+    }
     _fallInProgress = true;
     _fallTimer?.cancel();
     _simulatorTimer?.cancel();
@@ -104,7 +117,7 @@ class AccelerometerDataSource {
       _realSubscription != null || _simulatorTimer != null;
 
   void _startContinuousSimulator() {
-    if (_mode != SensorMode.simulator || _controller.isClosed) {
+    if (_disposed || _mode != SensorMode.simulator || _controller.isClosed) {
       return;
     }
     _simulatorTimer = Timer.periodic(
@@ -211,9 +224,12 @@ class AccelerometerDataSource {
   }
 
   Future<void> dispose() async {
-    await _realSubscription?.cancel();
+    _disposed = true;
     _simulatorTimer?.cancel();
     _fallTimer?.cancel();
+    _simulatorTimer = null;
+    _fallTimer = null;
+    await _realSubscription?.cancel();
     await _controller.close();
   }
 }

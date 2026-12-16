@@ -5,8 +5,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/di/injection_container.dart';
 import '../../../andinista/domain/entities/fall_event.dart';
+import '../../../chat/domain/entities/chat_message.dart';
+import '../../../chat/presentation/pages/chat_page.dart';
+import '../../../chat/presentation/widgets/chat_access_bar.dart';
 import '../../../tracking/domain/entities/tracked_position.dart';
 import '../../../tracking/presentation/bloc/rescatista_location_bloc.dart';
+import '../../../weather/presentation/bloc/weather_bloc.dart';
+import '../../../weather/presentation/widgets/weather_card.dart';
 import '../bloc/rescatista_alert_bloc.dart';
 
 class RescatistaPage extends StatelessWidget {
@@ -25,6 +30,7 @@ class RescatistaPage extends StatelessWidget {
               getIt<RescatistaLocationBloc>()
                 ..add(const RescatistaLocationStarted()),
         ),
+        BlocProvider(create: (_) => getIt<WeatherBloc>()),
       ],
       child: const _RescatistaView(),
     );
@@ -91,6 +97,8 @@ class _RescatistaView extends StatelessWidget {
                       _InlineError(locationState.errorMessage!),
                     ],
                     const SizedBox(height: 18),
+                    WeatherCard(position: locationState.position),
+                    const SizedBox(height: 18),
                     if (event != null)
                       _CriticalAlert(event)
                     else
@@ -105,6 +113,13 @@ class _RescatistaView extends StatelessWidget {
             },
           );
         },
+      ),
+      bottomNavigationBar: ChatAccessBar(
+        onPressed: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const ChatPage(role: ChatRole.rescatista),
+          ),
+        ),
       ),
     );
   }
