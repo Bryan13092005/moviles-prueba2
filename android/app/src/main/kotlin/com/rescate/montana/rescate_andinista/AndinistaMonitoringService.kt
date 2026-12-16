@@ -15,6 +15,7 @@ import android.location.LocationManager
 import android.os.Build
 import android.os.CountDownTimer
 import android.os.IBinder
+import android.util.Log
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
@@ -146,16 +147,20 @@ class AndinistaMonitoringService : Service(), SensorEventListener {
         val key = prefs().getString(KEY_ANON_KEY, null) ?: return
         val location = currentLocation()
         Thread {
-            postSupabase(
-                "$url/rest/v1/fall_events",
-                key,
-                """{"expedition_id":"EXP-COTOPAXI-01","andinista_id":"AND-01","latitude":${location.first},"longitude":${location.second},"detected_at":"${isoNow()}"}""",
-            )
-            postSupabase(
-                "$url/rest/v1/messages",
-                key,
-                """{"expedition_id":"EXP-COTOPAXI-01","sender_role":"sistema","sender_id":"AND-01","content":"ALERTA: no se recibió respuesta del andinista AND-01 tras una posible caída.","created_at":"${isoNow()}"}""",
-            )
+            runCatching {
+                postSupabase(
+                    "$url/rest/v1/fall_events",
+                    key,
+                    """{"expedition_id":"EXP-COTOPAXI-01","andinista_id":"AND-01","latitude":${location.first},"longitude":${location.second},"detected_at":"${isoNow()}"}""",
+                )
+                postSupabase(
+                    "$url/rest/v1/messages",
+                    key,
+                    """{"expedition_id":"EXP-COTOPAXI-01","sender_role":"sistema","sender_id":"AND-01","content":"ALERTA: no se recibió respuesta del andinista AND-01 tras una posible caída.","created_at":"${isoNow()}"}""",
+                )
+            }.onFailure {
+                Log.e(TAG, "No se pudo enviar la alerta de caída.", it)
+            }
         }.start()
     }
 
@@ -253,11 +258,15 @@ class AndinistaMonitoringService : Service(), SensorEventListener {
         val url = prefs().getString(KEY_URL, null) ?: return
         val key = prefs().getString(KEY_ANON_KEY, null) ?: return
         Thread {
-            postSupabase(
-                "$url/rest/v1/messages",
-                key,
-                """{"expedition_id":"EXP-COTOPAXI-01","sender_role":"sistema","sender_id":"AND-01","content":"El andinista AND-01 confirmó que está bien.","created_at":"${isoNow()}"}""",
-            )
+            runCatching {
+                postSupabase(
+                    "$url/rest/v1/messages",
+                    key,
+                    """{"expedition_id":"EXP-COTOPAXI-01","sender_role":"sistema","sender_id":"AND-01","content":"El andinista AND-01 confirmó que está bien.","created_at":"${isoNow()}"}""",
+                )
+            }.onFailure {
+                Log.e(TAG, "No se pudo enviar la confirmación segura.", it)
+            }
         }.start()
     }
 
@@ -320,6 +329,7 @@ class AndinistaMonitoringService : Service(), SensorEventListener {
         private const val ALERT_CHANNEL = "fall_alert"
         private const val MONITORING_ID = 4101
         private const val ALERT_ID = 4102
+        private const val TAG = "AndinistaService"
 
         fun start(context: Context, supabaseUrl: String, supabaseAnonKey: String) {
             val intent = Intent(context, AndinistaMonitoringService::class.java)
@@ -337,9 +347,8 @@ class AndinistaMonitoringService : Service(), SensorEventListener {
                 .edit()
                 .putBoolean(KEY_ACTIVE, false)
                 .apply()
-            context.startService(
-                Intent(context, AndinistaMonitoringService::class.java)
-                    .setAction(ACTION_STOP),
+            context.stopService(
+                Intent(context, AndinistaMonitoringService::class.java),
             )
         }
 

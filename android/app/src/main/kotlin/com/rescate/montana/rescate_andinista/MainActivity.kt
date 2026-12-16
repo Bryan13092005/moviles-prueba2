@@ -58,8 +58,14 @@ class MainActivity : FlutterActivity() {
                 }
             } catch (error: SecurityException) {
                 result.error(
-                    "audio_permission",
-                    "Android no permitió elevar el volumen de la alerta.",
+                    "android_permission",
+                    "Android no permitió iniciar el monitoreo del andinista.",
+                    error.message,
+                )
+            } catch (error: IllegalStateException) {
+                result.error(
+                    "foreground_service",
+                    "Android no permitió mantener activo el monitoreo.",
                     error.message,
                 )
             }

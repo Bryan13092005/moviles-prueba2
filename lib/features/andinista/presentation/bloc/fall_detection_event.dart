@@ -13,7 +13,12 @@ sealed class FallDetectionEvent extends Equatable {
 }
 
 class FallDetectionStarted extends FallDetectionEvent {
-  const FallDetectionStarted();
+  const FallDetectionStarted({this.startNativeSession = true});
+
+  final bool startNativeSession;
+
+  @override
+  List<Object?> get props => [startNativeSession];
 }
 
 class AndinistaSessionStopped extends FallDetectionEvent {

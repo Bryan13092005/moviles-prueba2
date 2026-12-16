@@ -24,10 +24,7 @@ class AndinistaPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiBlocProvider(
       providers: [
-        BlocProvider(
-          create: (_) =>
-              getIt<FallDetectionBloc>()..add(const FallDetectionStarted()),
-        ),
+        BlocProvider(create: (_) => getIt<FallDetectionBloc>()),
         BlocProvider(
           create: (_) =>
               getIt<AndinistaLocationBloc>()
@@ -50,10 +47,27 @@ class _AndinistaView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return BlocListener<ChatBloc, ChatState>(
-      listenWhen: (previous, current) =>
-          previous.latestNotificationId != current.latestNotificationId,
-      listener: _showChatNotification,
+    return MultiBlocListener(
+      listeners: [
+        BlocListener<AndinistaLocationBloc, AndinistaLocationState>(
+          listenWhen: (previous, current) =>
+              previous.status == AndinistaLocationStatus.starting &&
+              current.status != AndinistaLocationStatus.starting,
+          listener: (context, state) {
+            context.read<FallDetectionBloc>().add(
+              FallDetectionStarted(
+                startNativeSession:
+                    state.status == AndinistaLocationStatus.tracking,
+              ),
+            );
+          },
+        ),
+        BlocListener<ChatBloc, ChatState>(
+          listenWhen: (previous, current) =>
+              previous.latestNotificationId != current.latestNotificationId,
+          listener: _showChatNotification,
+        ),
+      ],
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Andinista'),

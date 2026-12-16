@@ -40,7 +40,9 @@ class FallDetectionBloc extends Bloc<FallDetectionEvent, FallDetectionState> {
     FallDetectionStarted event,
     Emitter<FallDetectionState> emit,
   ) async {
-    unawaited(_startNativeSession());
+    if (event.startNativeSession) {
+      unawaited(_startNativeSession());
+    }
     _sensorSubscription ??= _accelerometerRepository.readings.listen(
       (reading) => add(FallDetectionReadingUpdated(reading)),
       onError: (Object error) => add(FallSensorFailed(error.toString())),
@@ -73,6 +75,12 @@ class FallDetectionBloc extends Bloc<FallDetectionEvent, FallDetectionState> {
       await _audioDataSource.stopAndinistaSession();
     } on MissingPluginException {
       // The native foreground service is Android-only.
+    } on PlatformException catch (error) {
+      add(
+        FallSensorFailed(
+          error.message ?? 'No se pudo detener el monitoreo nativo.',
+        ),
+      );
     } finally {
       event.completion?.complete();
     }

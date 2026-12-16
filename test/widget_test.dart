@@ -70,6 +70,11 @@ void main() {
     await tester.tap(find.text('Salir'));
     await tester.pumpAndSettle();
     expect(find.text('Entrar como Andinista'), findsOneWidget);
+
+    await tester.tap(find.text('Entrar como Andinista'));
+    await tester.pumpAndSettle();
+    expect(find.text('Panel del Andinista'), findsOneWidget);
+    expect(find.text('LECTURA REAL'), findsOneWidget);
   });
 
   testWidgets('Andinista can switch to simulator and trigger a fall', (
