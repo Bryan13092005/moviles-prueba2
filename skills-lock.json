@@ -1,0 +1,47 @@
+{
+  "skills": {
+    "break-ui": {
+      "commit": "2f93ed7588b98677c9c7906ff60f9691dc4dd50a",
+      "computedHash": "90992bd71726c52f6c5e06291c8784c13e52f048519b82666fe1350b6b233767",
+      "skillPath": "skills/break-ui/SKILL.md",
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
+    },
+    "design-taste-frontend": {
+      "commit": "952435f63acece7d2fcb4b4d3c1786c1c43603e0",
+      "computedHash": "b10eab0a9684cd09cf34c31ef04a3bf530a5f4404422f9c520d42372d670c7fc",
+      "skillPath": "skills/taste-skill/SKILL.md",
+      "source": "Leonxlnx/taste-skill",
+      "sourceType": "github"
+    },
+    "figma-code-connect": {
+      "commit": "e148867014aba9505c83f8f44c6567a729f77ef6",
+      "computedHash": "b84279a67e557621ce0f93f9b7cff49c3425e12b0f2a3e01c994477dc59cdbcd",
+      "skillPath": "skills/figma-code-connect/SKILL.md",
+      "source": "figma/mcp-server-guide",
+      "sourceType": "github"
+    },
+    "figma-design-to-code": {
+      "commit": "e148867014aba9505c83f8f44c6567a729f77ef6",
+      "computedHash": "4d0a156d25a538f771048d29dbbb571a3099bb02da8ce45b4e5bbc93dd36d8ab",
+      "skillPath": "skills/figma-design-to-code/SKILL.md",
+      "source": "figma/mcp-server-guide",
+      "sourceType": "github"
+    },
+    "figma-use": {
+      "commit": "e148867014aba9505c83f8f44c6567a729f77ef6",
+      "computedHash": "427d29ed38a81ab6da5520192adc42d2d00a6e0147b682813bd279d5c13bcd4b",
+      "skillPath": "skills/figma-use/SKILL.md",
+      "source": "figma/mcp-server-guide",
+      "sourceType": "github"
+    },
+    "impeccable": {
+      "commit": "133a1e51879c2342c2438c13da56762f072ad1c7",
+      "computedHash": "b8aa2b17eacffd2d44122e1fe104c456d1998e3a8272a8ad33329980e9b2113a",
+      "skillPath": ".agents/skills/impeccable/SKILL.md",
+      "source": "pbakaus/impeccable",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
